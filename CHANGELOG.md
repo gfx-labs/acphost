@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.29.5](https://github.com/gfx-labs/acphost/compare/v0.29.4...v0.29.5) (2026-12-03)
+
+
+### Bug fixes
+
+* **proc:** oom_score_adj 1000 for the command in a systemd scope ([#334](https://github.com/gfx-labs/acphost/issues/334)) ([#336](https://github.com/gfx-labs/acphost/issues/336)) ([a537038](https://github.com/gfx-labs/acphost/commit/a537038b9cf678c2a591c2f20903531d3662e3e3))
+
+
+### Documentation
+
+* no ACP v2 work until the spec is final ([#331](https://github.com/gfx-labs/acphost/issues/331)) ([9546367](https://github.com/gfx-labs/acphost/commit/9546367c70f59b046cc891b28a4eefc7413c9536))
+
 ## [0.29.4](https://github.com/gfx-labs/acphost/compare/v0.29.3...v0.29.4) (2026-11-26)
 
 
