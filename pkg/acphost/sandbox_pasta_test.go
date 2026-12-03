@@ -2,6 +2,7 @@ package acphost
 
 import (
 	"bufio"
+	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"net"
@@ -12,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gfx-labs/acphost/pkg/sandbox"
 	"github.com/stretchr/testify/assert"
@@ -58,10 +60,29 @@ func needPasta(t *testing.T) (pasta, bash string) {
 	if bash, err = exec.LookPath("bash"); err != nil {
 		t.Skip("bash not on PATH")
 	}
-	if err := exec.Command(pasta, "--config-net", "-f", "-q", "--", "true").Run(); err != nil {
-		t.Skipf("pasta does not work here: %v", err)
-	}
+	probePasta(t, pasta)
 	return pasta, bash
+}
+
+// probePasta runs pasta once with a deadline. One CI run hung here for
+// the whole 10m go test timeout (#337), so a hang is retried once and
+// then fails this test instead of the package.
+func probePasta(t *testing.T, pasta string) {
+	t.Helper()
+	for attempt := 0; attempt < 2; attempt++ {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		err := exec.CommandContext(ctx, pasta, "--config-net", "-f", "-q", "--", "true").Run()
+		timedOut := ctx.Err() != nil && t.Context().Err() == nil
+		cancel()
+		if err == nil {
+			return
+		}
+		if !timedOut {
+			t.Skipf("pasta does not work here: %v", err)
+		}
+		t.Logf("pasta probe timed out (attempt %d)", attempt+1)
+	}
+	t.Fatal("pasta probe hung twice: pasta starts but does not exit")
 }
 
 func TestSandboxPastaDeny(t *testing.T) {
