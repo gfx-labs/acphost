@@ -149,8 +149,12 @@ func (s *systemdScope) remove() {
 // scope. The holder shares the scope's memory.max, and when the command
 // hits it the kernel has sometimes killed the holder too: the scope was
 // then collected before the stats were read and the OOM kill was lost
-// (#320). A higher score makes the command the victim first.
-const agentOOMScoreAdj = 500
+// (#320). The maximum makes the command the victim first whatever the
+// holder's size: the kernel adds adj/1000 of the limit to the score, so
+// the command outweighs any holder that fits in the limit. 500 was not
+// enough when the holder (a -race test binary, 27 MiB resident) filled
+// most of a 32 MiB limit (#334).
+const agentOOMScoreAdj = 1000
 
 // raiseOOMScore raises pid's oom_score_adj to agentOOMScoreAdj. A
 // process may raise its score without privilege, never lower it, and what
