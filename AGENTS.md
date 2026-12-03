@@ -22,3 +22,8 @@ github.com/gfx-labs/jobshop, its main user.
 - Releases are git tags `vX.Y.Z`. Breaking API changes before v1 bump the
   minor version.
 - Plain names, short comments explaining why, no marketing language.
+- No ACP protocol version 2 work until the v2 spec is final (2026-12-03,
+  decision on gfx-labs/jobshop#569). Do not propose or file targets,
+  issues or PRs that adopt, verify or extend v2, and do not move jobshop
+  to a release for its v2 behaviour. The experimental v2 turn end from
+  v0.29.0 stays as it is. Everything else continues.
