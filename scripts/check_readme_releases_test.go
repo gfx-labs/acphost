@@ -27,7 +27,18 @@ func readme(entry, protoEnd string) string {
 		"v0.3.0 (2026-01-01): older. `Protocol` stays 1.\n"
 }
 
+// needBash skips when bash is not on PATH: the minimal-PATH CI job runs
+// every test with a handful of tools and no bash. The readme-releases
+// job runs the script itself.
+func needBash(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not on PATH")
+	}
+}
+
 func TestCheckReadmeReleases(t *testing.T) {
+	needBash(t)
 	tests := []struct {
 		name    string
 		readme  string
@@ -112,6 +123,7 @@ func TestCheckReadmeReleases(t *testing.T) {
 }
 
 func TestCheckReadmeReleasesNoHeading(t *testing.T) {
+	needBash(t)
 	dir := t.TempDir()
 	cl := filepath.Join(dir, "CHANGELOG.md")
 	if err := os.WriteFile(cl, []byte("# Changelog\n"), 0o644); err != nil {
