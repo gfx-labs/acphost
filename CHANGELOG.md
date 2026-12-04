@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.9](https://github.com/gfx-labs/acphost/compare/v0.29.8...v0.29.9) (2026-12-04)
+
+
+### Documentation
+
+* add v0.29.8 to README release notes ([#350](https://github.com/gfx-labs/acphost/issues/350)) ([#351](https://github.com/gfx-labs/acphost/issues/351)) ([e0b3be7](https://github.com/gfx-labs/acphost/commit/e0b3be7fbf0db13e246cb4a084d6c5ec7da3f532))
+
 ## [0.29.8](https://github.com/gfx-labs/acphost/compare/v0.29.7...v0.29.8) (2026-12-04)
 
 
