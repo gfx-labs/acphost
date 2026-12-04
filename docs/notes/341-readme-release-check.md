@@ -35,4 +35,7 @@ Side effects to know about:
   release (`ci`, `chore`, `test`), or it creates the next release and the
   entry for that one is missing again, as happened with v0.29.4 to
   v0.29.6. If the README entry is the only change, `chore:` is fine.
+- The loop happened once: #351 added the v0.29.8 entry with a `docs:`
+  title, which released v0.29.9 and needed another entry (#350, #351,
+  #353). Use `chore:`.
 - Run it locally with `scripts/check-readme-releases.sh`.
