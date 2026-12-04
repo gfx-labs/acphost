@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  # README release notes must cover the newest CHANGELOG release (#341).
+  # Pull requests only, and not the release-please PR: it cannot edit
+  # the README. PR_TITLE and PR_BRANCH go through env, not the script text.
+  readme-releases:
+    if: github.event_name == 'pull_request'
+    runs-on: ubicloud-standard-2-ubuntu-2604
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/check-readme-releases.sh
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BRANCH: ${{ github.head_ref }}
+
   go:
     runs-on: ubicloud-standard-2-ubuntu-2604
     steps:
