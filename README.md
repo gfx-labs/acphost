@@ -459,15 +459,20 @@ spec.Cgroup = &cgroup.Cgroup{Driver: cgroup.DriverSystemd, Parent: "acphost.slic
   (`cgroup.ManagerSocket`): the system manager as root, else the user's
   manager. A non-root host must run in that manager's cgroup tree.
 - Each session gets a transient scope `acphost-<session>-<pid>.scope`
-  in the slice, with the limits as unit properties (`MemoryMax`,
-  `MemoryHigh`, `MemorySwapMax`, `TasksMax`, CPU quota). The agent runs
-  in `<scope>/cmd`; usage stats and the OOM kill are read from the
-  scope, as with cgroupfs. The scope is gone once the agent exits.
-- `isolation.json` has `driver`, `unit` and the limits as the kernel
-  has them. `Preflight` checks the slice name and that the manager
-  answers.
+  in the slice. The scope has no limits. The agent runs in the leaf
+  `<scope>/cmd`, which has them (`memory.max`, `memory.high`,
+  `memory.swap.max`, `pids.max`, `cpu.max`, written as with cgroupfs);
+  the scope's holder process sits in `<scope>/holder`, outside them, so
+  an OOM kill cannot take it. Usage stats and the OOM kill are read from
+  the leaf, as with cgroupfs. The scope is gone once the agent exits.
+- `isolation.json` has `driver`, `unit`, `leaf` (where the limits are:
+  `CgroupApplied.LimitsDir`) and the limits as the kernel has them. A
+  record without `leaf` is from a host older than #339, which put the
+  limits on the scope. `Preflight` checks the slice name, that the
+  manager answers and that it delegates the controllers the limits need.
 
-Details in `docs/notes/226-systemd-cgroup-driver.md`.
+Details in `docs/notes/226-systemd-cgroup-driver.md` and
+`docs/notes/339-systemd-leaf-limits.md`.
 
 ### Usage stats
 

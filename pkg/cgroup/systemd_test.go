@@ -3,6 +3,7 @@ package cgroup
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,31 +65,80 @@ func TestHostScopeProps(t *testing.T) {
 
 func TestScopeProps(t *testing.T) {
 	c := Cgroup{Driver: DriverSystemd, Parent: "acphost.slice", CPUMax: "50000 100000", MemoryMax: "1073741824", MemoryHigh: "max", SwapMax: "0", PidsMax: 512}
-	props, err := scopeProps(c, "s1", 99)
-	require.NoError(t, err)
 	got := map[string]any{}
-	for _, p := range props {
+	for _, p := range scopeProps(c, "s1", 99) {
 		got[p.Name] = p.Value.Value()
 	}
 	assert.Equal(t, []uint32{99}, got["PIDs"])
 	assert.Equal(t, "acphost.slice", got["Slice"])
 	assert.Equal(t, true, got["Delegate"])
 	assert.Equal(t, "continue", got["OOMPolicy"])
-	assert.Equal(t, uint64(1073741824), got["MemoryMax"])
-	assert.Equal(t, systemdInfinity, got["MemoryHigh"])
-	assert.Equal(t, uint64(0), got["MemorySwapMax"])
-	assert.Equal(t, uint64(512), got["TasksMax"])
-	// 50000/100000 is half a CPU: 500ms of CPU per second.
-	assert.Equal(t, uint64(500_000), got["CPUQuotaPerSecUSec"])
-	assert.Equal(t, uint64(100_000), got["CPUQuotaPeriodUSec"])
-
-	// Unset limits and a "max" quota add no property; no slice keeps
-	// the manager's default.
-	props, err = scopeProps(Cgroup{Driver: DriverSystemd, CPUMax: "max 100000"}, "s1", 1)
-	require.NoError(t, err)
-	for _, p := range props {
-		assert.NotContains(t, []string{"Slice", "MemoryMax", "MemoryHigh", "MemorySwapMax", "TasksMax", "CPUQuotaPerSecUSec"}, p.Name)
+	// The limits are on the leaf, never on the scope that holds the
+	// holder (#339).
+	for _, k := range []string{"MemoryMax", "MemoryHigh", "MemorySwapMax", "TasksMax", "CPUQuotaPerSecUSec", "CPUQuotaPeriodUSec"} {
+		assert.NotContains(t, got, k)
 	}
+
+	// No slice keeps the manager's default.
+	for _, p := range scopeProps(Cgroup{Driver: DriverSystemd, CPUMax: "max 100000"}, "s1", 1) {
+		assert.NotEqual(t, "Slice", p.Name)
+	}
+}
+
+// fakeScope is a directory laid out as the kernel shows a delegated
+// scope: cgroup.controllers is what the manager delegated.
+func fakeScope(t *testing.T, controllers string) Scope {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cgroup.controllers"), []byte(controllers), 0o644))
+	return Scope{Unit: "u.scope", Dir: dir, Leaf: filepath.Join(dir, ScopeLeaf)}
+}
+
+// The holder moves into its own leaf, the controllers are enabled on the
+// scope, and the limits go to the command's leaf and are reported from
+// there, not from the scope (#339).
+func TestPlaceInLeaf(t *testing.T) {
+	s := fakeScope(t, "cpu io memory pids\n")
+	c := Cgroup{Driver: DriverSystemd, MemoryMax: "33554432", SwapMax: "0", PidsMax: 12}
+	applied, err := placeInLeaf(c, s, 4242)
+	require.NoError(t, err)
+	assert.Equal(t, []LimitApplied{{"memory.max", "33554432"}, {"memory.swap.max", "0"}, {"pids.max", "12"}}, applied)
+
+	procs, err := os.ReadFile(filepath.Join(s.Dir, HolderLeaf, "cgroup.procs"))
+	require.NoError(t, err)
+	assert.Equal(t, "4242", string(procs))
+	for _, f := range []string{"memory.max", "memory.swap.max", "pids.max"} {
+		assert.FileExists(t, filepath.Join(s.Leaf, f))
+		assert.NoFileExists(t, filepath.Join(s.Dir, f), "limit on the scope")
+		assert.NoFileExists(t, filepath.Join(s.Dir, HolderLeaf, f), "limit on the holder")
+	}
+	// Controllers for the limits, then the ones only the stats need.
+	assert.Equal(t, []string{"+memory", "+pids", "+cpu"}, strings.Fields(readFile(t, filepath.Join(s.Dir, "cgroup.subtree_control"))))
+}
+
+// A limit whose controller the manager did not delegate is an error
+// naming the file, and nothing is reported as applied.
+func TestPlaceInLeafMissingController(t *testing.T) {
+	s := fakeScope(t, "cpu pids\n")
+	applied, err := placeInLeaf(Cgroup{Driver: DriverSystemd, MemoryMax: "1024", PidsMax: 3}, s, 1)
+	assert.True(t, isPermanent(err), "%v", err)
+	assert.ErrorContains(t, err, "memory.max not applied")
+	assert.Empty(t, applied)
+	assert.NoFileExists(t, filepath.Join(s.Leaf, "pids.max"))
+
+	// Without a limit that needs it, a missing stat controller is fine.
+	s = fakeScope(t, "pids\n")
+	applied, err = placeInLeaf(Cgroup{Driver: DriverSystemd, PidsMax: 3}, s, 1)
+	require.NoError(t, err)
+	assert.Equal(t, []LimitApplied{{"pids.max", "3"}}, applied)
+	assert.Equal(t, "+pids", readFile(t, filepath.Join(s.Dir, "cgroup.subtree_control")))
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(b)
 }
 
 func TestCheckSystemd(t *testing.T) {

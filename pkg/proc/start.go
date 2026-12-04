@@ -291,8 +291,8 @@ func (p *Process) prepareCgroup(c cgroup.Cgroup, name string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		p.scope, p.cgroup, p.cgKill = sc, sc.scope.Dir, sc.leaf()
-		p.iso.Cgroup = &CgroupApplied{Dir: sc.scope.Dir, Driver: cgroup.DriverSystemd, Unit: sc.scope.Unit, Limits: limits}
+		p.scope, p.cgroup, p.cgKill = sc, sc.scope.Leaf, sc.scope.Leaf
+		p.iso.Cgroup = &CgroupApplied{Dir: sc.scope.Dir, Leaf: sc.scope.Leaf, Driver: cgroup.DriverSystemd, Unit: sc.scope.Unit, Limits: limits}
 		return p.cgKill, nil
 	}
 	dir, limits, err := cgroup.Prepare(c, name)
@@ -339,9 +339,9 @@ func (p *Process) Pid() int { return p.cmd.Process.Pid }
 func (p *Process) Isolation() Isolation { return p.iso }
 
 // CgroupDir is the command's cgroup, empty without Spec.Cgroup: the
-// session cgroup, or with the systemd driver the scope (the command
-// runs in a leaf under it). Its usage files cover the command. Removed
-// by Wait.
+// session cgroup, or with the systemd driver the scope's leaf the command
+// runs in and the limits are on (Isolation().Cgroup.Leaf). Its usage
+// files cover the command only. Removed by Wait.
 func (p *Process) CgroupDir() string { return p.cgroup }
 
 func (p *Process) markStopped() {

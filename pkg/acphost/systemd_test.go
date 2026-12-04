@@ -42,12 +42,14 @@ func systemdSpec(t *testing.T, dir, slice, script string, c cgroup.Cgroup) Spec 
 }
 
 // The agent runs in a leaf of a transient scope in the slice, with the
-// limits on the scope, and the scope is gone after the exit (#226).
+// limits on the leaf and not on the scope (#339), the holder sits in a
+// leaf of its own outside them, and the scope is gone after the exit
+// (#226).
 func TestSystemdAgentInScope(t *testing.T) {
 	slice := needSystemd(t)
 	dir := t.TempDir()
 	s := systemdSpec(t, dir, slice,
-		"cat /proc/self/cgroup >\"$0.cg\"\nd=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)/..\ncat \"$d/pids.max\" \"$d/memory.max\" >\"$0.lim\"\nexit 3\n",
+		"cat /proc/self/cgroup >\"$0.cg\"\nd=/sys/fs/cgroup$(sed -n 's/^0:://p' /proc/self/cgroup)\ncat \"$d/pids.max\" \"$d/memory.max\" >\"$0.lim\"\ncat \"$d/../memory.max\" >\"$0.scopelim\"\ncat \"$d/../holder/cgroup.procs\" >\"$0.holder\"\nexit 3\n",
 		cgroup.Cgroup{PidsMax: 37, MemoryMax: "268435456"})
 	require.NoError(t, WriteSpec(dir, s))
 	require.NoError(t, Main(dir))
@@ -67,6 +69,9 @@ func TestSystemdAgentInScope(t *testing.T) {
 	assert.True(t, strings.HasPrefix(iso.Cgroup.Unit, strings.TrimSuffix(unit, "0.scope")), iso.Cgroup.Unit)
 	assert.Equal(t, slice, filepath.Base(filepath.Dir(iso.Cgroup.Dir)))
 	assert.Equal(t, []cgroup.LimitApplied{{File: "memory.max", Value: "268435456"}, {File: "pids.max", Value: "37"}}, iso.Cgroup.Limits)
+	// The report says where: on the leaf under the scope.
+	assert.Equal(t, filepath.Join(iso.Cgroup.Dir, cgroup.ScopeLeaf), iso.Cgroup.Leaf)
+	assert.Equal(t, iso.Cgroup.Leaf, iso.Cgroup.LimitsDir())
 
 	cg, err := os.ReadFile(filepath.Join(dir, "agent.cg"))
 	require.NoError(t, err)
@@ -74,6 +79,13 @@ func TestSystemdAgentInScope(t *testing.T) {
 	lim, err := os.ReadFile(filepath.Join(dir, "agent.lim"))
 	require.NoError(t, err)
 	assert.Equal(t, "37\n268435456\n", string(lim))
+	// The scope itself has none, so the holder is outside the limits.
+	scopeLim, err := os.ReadFile(filepath.Join(dir, "agent.scopelim"))
+	require.NoError(t, err)
+	assert.Equal(t, "max\n", string(scopeLim))
+	holder, err := os.ReadFile(filepath.Join(dir, "agent.holder"))
+	require.NoError(t, err)
+	assert.NotEmpty(t, strings.TrimSpace(string(holder)), "holder not in its own leaf")
 	// systemd collects the scope once the holder is gone, a moment after.
 	require.Eventually(t, func() bool {
 		_, err := os.Stat(iso.Cgroup.Dir)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,19 +26,27 @@ const (
 	systemdDest    = "org.freedesktop.systemd1"
 	systemdPath    = dbus.ObjectPath("/org/freedesktop/systemd1")
 	systemdManager = "org.freedesktop.systemd1.Manager"
-	// systemdInfinity is how systemd spells "max" for a byte or task
-	// limit property.
-	systemdInfinity = uint64(math.MaxUint64)
 	// maxUnitName is systemd's UNIT_NAME_MAX.
 	maxUnitName = 255
 )
 
-// Scope is a transient systemd scope made by StartScope.
+// Leaf names under a session scope (StartScope): the command's, which
+// carries the limits, and the holder's, which carries none.
+const (
+	ScopeLeaf  = "cmd"
+	HolderLeaf = "holder"
+)
+
+// Scope is a transient systemd scope made by StartScope or
+// StartHostScope.
 type Scope struct {
 	// Unit is the scope's unit name.
 	Unit string
 	// Dir is its cgroup directory under /sys/fs/cgroup.
 	Dir string
+	// Leaf is Dir/ScopeLeaf, the cgroup the command runs in and the
+	// limits are on. Empty for a host scope.
+	Leaf string
 }
 
 // unitProp is one (name, value) unit property, D-Bus signature (sv).
@@ -133,15 +141,18 @@ func hostScopeProps(slice, session string, pid int) []unitProp {
 	return p
 }
 
-// scopeProps are the unit properties StartScope sets: c's limits, the
-// accounting the stats need, and how the scope behaves.
-func scopeProps(c Cgroup, session string, pid int) ([]unitProp, error) {
+// scopeProps are the unit properties StartScope sets: the accounting the
+// stats need and how the scope behaves. No limits: they go on the leaf
+// (#339), so the holder is outside them.
+func scopeProps(c Cgroup, session string, pid int) []unitProp {
 	p := []unitProp{
 		{"Description", dbus.MakeVariant("acphost session " + session)},
 		{"PIDs", dbus.MakeVariant([]uint32{uint32(pid)})},
-		// The caller makes a leaf for the command under the scope.
+		// StartScope makes a leaf for the command, and one for the
+		// holder, under the scope.
 		{"Delegate", dbus.MakeVariant(true)},
-		// Stats read memory.*, cpu.stat and pids from the scope's dir.
+		// The leaf's memory.*, cpu.stat and pids files need the
+		// controllers on the scope.
 		{"MemoryAccounting", dbus.MakeVariant(true)},
 		{"CPUAccounting", dbus.MakeVariant(true)},
 		{"TasksAccounting", dbus.MakeVariant(true)},
@@ -155,53 +166,7 @@ func scopeProps(c Cgroup, session string, pid int) ([]unitProp, error) {
 	if c.Parent != "" {
 		p = append(p, unitProp{"Slice", dbus.MakeVariant(c.Parent)})
 	}
-	for _, x := range []struct{ prop, value string }{
-		{"MemoryMax", c.MemoryMax}, {"MemoryHigh", c.MemoryHigh}, {"MemorySwapMax", c.SwapMax},
-	} {
-		if x.value == "" {
-			continue
-		}
-		n, err := systemdBytes(x.value)
-		if err != nil {
-			return nil, err
-		}
-		p = append(p, unitProp{x.prop, dbus.MakeVariant(n)})
-	}
-	if c.PidsMax > 0 {
-		p = append(p, unitProp{"TasksMax", dbus.MakeVariant(uint64(c.PidsMax))})
-	}
-	if c.CPUMax != "" {
-		f := strings.Fields(c.CPUMax)
-		if len(f) != 2 {
-			return nil, xerr.Permanentf("cgroup cpu_max %q: want \"<quota|max> <period>\"", c.CPUMax)
-		}
-		period, err := strconv.ParseUint(f[1], 10, 64)
-		if err != nil || period == 0 {
-			return nil, xerr.Permanentf("cgroup cpu_max %q: bad period", c.CPUMax)
-		}
-		// "max" is systemd's default, no quota.
-		if f[0] != "max" {
-			quota, err := strconv.ParseUint(f[0], 10, 64)
-			if err != nil || quota == 0 {
-				return nil, xerr.Permanentf("cgroup cpu_max %q: bad quota", c.CPUMax)
-			}
-			p = append(p,
-				unitProp{"CPUQuotaPerSecUSec", dbus.MakeVariant(quota * 1_000_000 / period)},
-				unitProp{"CPUQuotaPeriodUSec", dbus.MakeVariant(period)})
-		}
-	}
-	return p, nil
-}
-
-func systemdBytes(s string) (uint64, error) {
-	if s == "max" {
-		return systemdInfinity, nil
-	}
-	n, err := strconv.ParseUint(s, 10, 64)
-	if err != nil {
-		return 0, xerr.Permanentf("cgroup: %q: want a byte count or max", s)
-	}
-	return n, nil
+	return p
 }
 
 // ManagerSocket is the private socket of the systemd manager this
@@ -250,40 +215,86 @@ func CheckManager() error {
 }
 
 // StartScope asks the systemd manager (see ManagerSocket) for a
-// transient scope in the slice c.Parent that adopts pid, with c's limits
-// as unit properties, and waits for the start job. The scope is
-// delegated: the caller may make child cgroups in Dir. It returns the
-// scope and the limit files as the kernel has them once it started.
+// transient scope in the slice c.Parent that adopts pid, and waits for
+// the start job. The scope is delegated and has no limits itself: it
+// moves pid, the holder, into Dir/holder, makes the leaf Dir/cmd for the
+// command, and writes c's limits there (#339). The holder is then
+// outside the limits, so an OOM kill in the leaf cannot take it and
+// empty the scope before the stats are read. It returns the scope (its
+// Leaf is where the command runs and the limits are) and the limit files
+// as the kernel has them in the leaf.
 //
 // pid must be a process of the caller's uid, and a non-root caller must
 // run in its manager's cgroup tree: moving pid needs write access to
 // cgroup.procs of the common ancestor. The scope goes away once it is
-// empty; there is no stop call.
+// empty, which includes the holder having exited; there is no stop call.
+// On an error after the scope started it is returned with the error, so
+// the caller can end the holder.
 func StartScope(ctx context.Context, c Cgroup, session string, pid int) (Scope, []LimitApplied, error) {
 	trace.Event("systemd:start-scope")
 	unit, err := ScopeUnit(session, pid)
 	if err != nil {
 		return Scope{}, nil, err
 	}
-	props, err := scopeProps(c, session, pid)
+	s, err := startUnit(ctx, unit, scopeProps(c, session, pid))
 	if err != nil {
 		return Scope{}, nil, err
 	}
-	s, err := startUnit(ctx, unit, props)
-	if err != nil {
-		return Scope{}, nil, err
+	s.Leaf = filepath.Join(s.Dir, ScopeLeaf)
+	applied, err := placeInLeaf(c, s, pid)
+	return s, applied, err
+}
+
+// statControllers are enabled on a scope's leaf when the manager
+// delegated them, so the stats have their files, even when no limit
+// needs them.
+var statControllers = []string{"memory", "cpu", "pids"}
+
+// placeInLeaf moves the holder out of the scope's own cgroup (cgroup v2
+// allows no processes in a cgroup whose children have controllers
+// enabled), enables the controllers, makes the leaf and writes the
+// limits to it. A missing controller a limit needs is an error naming
+// the file, so no limit is reported that was not set.
+func placeInLeaf(c Cgroup, s Scope, pid int) ([]LimitApplied, error) {
+	holder := filepath.Join(s.Dir, HolderLeaf)
+	if err := mkdirCgroup(holder); err != nil {
+		return nil, err
 	}
-	// Report what the kernel has, not what was asked: systemd rounds the
-	// CPU quota, and a missing controller leaves no file.
+	if err := writeCgroupFile(filepath.Join(holder, "cgroup.procs"), strconv.Itoa(pid)); err != nil {
+		return nil, err
+	}
+	avail := ReadFields(filepath.Join(s.Dir, "cgroup.controllers"))
+	for _, x := range c.limits() {
+		if !slices.Contains(avail, x.controller) {
+			return nil, xerr.Permanentf("cgroup: systemd scope %s: %s not applied: controller %q is not delegated to the manager (not in %s/cgroup.controllers)", s.Unit, x.file, x.controller, s.Dir)
+		}
+	}
+	var enable []string
+	for _, ctl := range slices.Concat(c.Controllers(), statControllers) {
+		if slices.Contains(avail, ctl) && !slices.Contains(enable, ctl) {
+			enable = append(enable, ctl)
+		}
+	}
+	if err := enableControllers(s.Dir, enable); err != nil {
+		return nil, err
+	}
+	if err := mkdirCgroup(s.Leaf); err != nil {
+		return nil, err
+	}
+	// Report what the kernel has, not what was asked: it may differ in
+	// form, and a missing file means the limit is not in effect.
 	var applied []LimitApplied
 	for _, x := range c.limits() {
-		b, err := os.ReadFile(filepath.Join(s.Dir, x.file))
+		if err := writeCgroupFile(filepath.Join(s.Leaf, x.file), x.value); err != nil {
+			return applied, err
+		}
+		b, err := os.ReadFile(filepath.Join(s.Leaf, x.file))
 		if err != nil {
-			return s, applied, xerr.Permanentf("cgroup: systemd scope %s: %s not applied (is the %s controller delegated to the manager?): %w", unit, x.file, x.controller, err)
+			return applied, xerr.Permanentf("cgroup: systemd scope %s: %s not applied: %w", s.Unit, x.file, err)
 		}
 		applied = append(applied, LimitApplied{File: x.file, Value: strings.TrimSpace(string(b))})
 	}
-	return s, applied, nil
+	return applied, nil
 }
 
 // StartHostScope asks the systemd manager for a transient scope in

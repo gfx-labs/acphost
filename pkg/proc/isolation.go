@@ -28,12 +28,26 @@ type Isolation struct {
 
 // CgroupApplied is the command's cgroup and the limit files written to it.
 // With the systemd driver Dir is the scope's cgroup, Unit its unit name,
-// and Limits the values the kernel has once systemd applied them.
+// and Leaf the cgroup under it that holds the command alone: the limits
+// are on Leaf, not on Dir, and the scope's holder is outside them
+// (#339). Limits are the values the kernel has there.
+// A record without Leaf is from before that: with the systemd driver the
+// limits were then on Dir, and with cgroupfs they still are.
 type CgroupApplied struct {
 	Dir    string         `json:"dir"`
+	Leaf   string         `json:"leaf,omitempty"`
 	Driver string         `json:"driver,omitempty"`
 	Unit   string         `json:"unit,omitempty"`
 	Limits []LimitApplied `json:"limits,omitempty"`
+}
+
+// LimitsDir is the directory Limits were written to: Leaf when set, else
+// Dir.
+func (c CgroupApplied) LimitsDir() string {
+	if c.Leaf != "" {
+		return c.Leaf
+	}
+	return c.Dir
 }
 
 // LimitApplied is one cgroup limit file and the value written to it.
