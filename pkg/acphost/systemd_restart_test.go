@@ -46,7 +46,8 @@ func unitProp(t *testing.T, unit, prop string) string {
 	return systemctlUser(t, "show", "-p", prop, "--value", unit)
 }
 
-// limitFiles reads the limit files of a session scope.
+// limitFiles reads the limit files of a session's leaf (the limits are
+// not on the scope, #339).
 func limitFiles(t *testing.T, scope string) string {
 	t.Helper()
 	var b strings.Builder
@@ -123,7 +124,8 @@ func TestSystemdUnitRestart(t *testing.T) {
 	hostScope := procCgroup(t, fmt.Sprintf("/proc/%d/cgroup", hostPid))
 	assert.Equal(t, slice, filepath.Base(filepath.Dir(hostScope)), "host scope")
 	assert.Equal(t, slice, filepath.Base(filepath.Dir(sessionScope)), "session scope")
-	limits := limitFiles(t, sessionScope)
+	assert.Equal(t, filepath.Join(sessionScope, cgroup.ScopeLeaf), iso.Cgroup.Leaf)
+	limits := limitFiles(t, iso.Cgroup.Leaf)
 	assert.Equal(t, "memory.max=268435456\npids.max=64\n", limits)
 	// Neither scope is in the unit.
 	unitCg := unitProp(t, unit, "ControlGroup")
@@ -140,7 +142,7 @@ func TestSystemdUnitRestart(t *testing.T) {
 	// The scopes, their limits and the host survived.
 	assert.DirExists(t, hostScope)
 	assert.DirExists(t, sessionScope)
-	assert.Equal(t, limits, limitFiles(t, sessionScope))
+	assert.Equal(t, limits, limitFiles(t, iso.Cgroup.Leaf))
 	assert.True(t, Alive(dir))
 	require.NoError(t, syscall.Kill(hostPid, 0), "host %d gone", hostPid)
 	nc, _, w, err := Connect(ctx, dir)

@@ -1,6 +1,7 @@
 package acphost
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,6 +41,27 @@ func TestIsolationEmptyRecord(t *testing.T) {
 	for _, e := range ents {
 		assert.NotContains(t, e.Name(), ".tmp", "no temp file left")
 	}
+}
+
+// A systemd record names the leaf the limits are on; a record from a
+// host that put them on the scope has no leaf and its limits stay on Dir
+// (#339). A cgroupfs record has no leaf either.
+func TestCgroupAppliedLimitsDir(t *testing.T) {
+	var old Isolation
+	require.NoError(t, json.Unmarshal([]byte(`{"cgroup":{"dir":"/sys/fs/cgroup/x.slice/u.scope","driver":"systemd","unit":"u.scope","limits":[{"file":"memory.max","value":"1"}]}}`), &old))
+	assert.Equal(t, "/sys/fs/cgroup/x.slice/u.scope", old.Cgroup.LimitsDir())
+
+	cur := CgroupApplied{Dir: "/s", Leaf: "/s/cmd", Driver: "systemd", Unit: "u.scope", Limits: []LimitApplied{{File: "memory.max", Value: "1"}}}
+	assert.Equal(t, "/s/cmd", cur.LimitsDir())
+	b, err := json.Marshal(Isolation{Cgroup: &cur})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"cgroup":{"dir":"/s","leaf":"/s/cmd","driver":"systemd","unit":"u.scope","limits":[{"file":"memory.max","value":"1"}]}}`, string(b))
+
+	fs := CgroupApplied{Dir: "/p/s1"}
+	assert.Equal(t, "/p/s1", fs.LimitsDir())
+	b, err = json.Marshal(fs)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"dir":"/p/s1"}`, string(b))
 }
 
 func TestSandboxArgsNetworkApplied(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,17 +18,13 @@ import (
 	"github.com/gfx-labs/acphost/pkg/reexec"
 )
 
-// scopeLeaf is the cgroup under a systemd scope the command runs in.
-// The scope's own dir holds the holder process, and cgroup v2 allows no
-// processes in an inner node with controllers enabled, so the limits
-// stay on the scope and the command sits in a leaf.
-const scopeLeaf = "cmd"
-
 // scopeTimeout bounds the systemd start job.
 const scopeTimeout = 30 * time.Second
 
 // systemdScope is the systemd driver's cgroup (#226): a transient scope
-// that adopted a holder process, with the command in scopeLeaf.
+// that adopted a holder process. The command runs in the scope's leaf,
+// which has the limits; the holder sits in a leaf of its own without
+// them (#339).
 type systemdScope struct {
 	scope  cgroup.Scope
 	holder *exec.Cmd
@@ -53,12 +48,6 @@ func startScope(c cgroup.Cgroup, name string) (*systemdScope, []LimitApplied, er
 	defer cancel()
 	scope, limits, err := cgroup.StartScope(ctx, c, name, h.Process.Pid)
 	s.scope = scope
-	if err == nil {
-		err = os.Mkdir(s.leaf(), 0o755)
-		if err != nil {
-			err = fmt.Errorf("cgroup: %w", err)
-		}
-	}
 	if err != nil {
 		s.remove()
 		return nil, nil, err
@@ -126,13 +115,11 @@ func (s *hostScope) release() {
 	})
 }
 
-func (s *systemdScope) leaf() string { return filepath.Join(s.scope.Dir, scopeLeaf) }
-
 // remove kills what is left in the scope, removes the leaf and ends the
 // holder. systemd collects the scope once it is empty.
 func (s *systemdScope) remove() {
 	if s.scope.Dir != "" {
-		leaf := s.leaf()
+		leaf := s.scope.Leaf
 		if cgroup.Kill(leaf) {
 			cgroup.WaitEmpty(leaf, 5*time.Second)
 		}
@@ -146,10 +133,13 @@ func (s *systemdScope) remove() {
 }
 
 // agentOOMScoreAdj is the oom_score_adj the command gets in a systemd
-// scope. The holder shares the scope's memory.max, and when the command
-// hits it the kernel has sometimes killed the holder too: the scope was
-// then collected before the stats were read and the OOM kill was lost
-// (#320). The maximum makes the command the victim first whatever the
+// scope. Before the limits moved to the leaf (#339) the holder shared
+// the scope's memory.max, and when the command hit it the kernel
+// sometimes killed the holder too: the scope was then collected before
+// the stats were read and the OOM kill was lost (#320). The holder is
+// outside the limits now, so this no longer matters for that; it is kept
+// as a second guard (see docs/notes/339-systemd-leaf-limits.md). The
+// maximum makes the command the victim first whatever the
 // holder's size: the kernel adds adj/1000 of the limit to the score, so
 // the command outweighs any holder that fits in the limit. 500 was not
 // enough when the holder (a -race test binary, 27 MiB resident) filled

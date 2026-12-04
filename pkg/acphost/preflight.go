@@ -155,6 +155,12 @@ func preflight(s Isolated, env preflightEnv) (PreflightReport, error) {
 	if s.Cgroup != nil && s.Cgroup.Driver == cgroup.DriverSystemd {
 		add("cgroup", "cgroup.slice", preflightSlice(*s.Cgroup))
 		add("cgroup", "cgroup.systemd", preflightManager(env))
+		// The limits go on a leaf under the scope, which needs the
+		// controllers the manager delegates (#339). Left out when the
+		// manager's cgroup cannot be read: the start reports it then.
+		if f, ok := preflightSystemdControllers(*s.Cgroup, env); ok {
+			add("cgroup", "cgroup.controllers", f)
+		}
 	} else if s.Cgroup != nil {
 		parent, f := preflightCgroupParent(*s.Cgroup, env)
 		add("cgroup", "cgroup.parent", f)
@@ -218,6 +224,38 @@ func preflightManager(env preflightEnv) *failure {
 		return fail("run the host under systemd (as root the system manager, else a user manager: loginctl enable-linger <user>), or use driver cgroupfs", "%v", err)
 	}
 	return nil
+}
+
+// preflightSystemdControllers checks the controllers c's limits need are
+// in the manager's cgroup.controllers: the root cgroup for the system
+// manager, user@<uid>.service for a user manager. A scope can only enable
+// what its manager has. ok is false when there is nothing to check: no
+// limits, or no readable cgroup.controllers.
+func preflightSystemdControllers(c cgroup.Cgroup, env preflightEnv) (f *failure, ok bool) {
+	need := c.Controllers()
+	if len(need) == 0 {
+		return nil, false
+	}
+	dir := filepath.Clean(env.cgroupRoot)
+	if env.uid != 0 {
+		dir = filepath.Join(dir, "user.slice", fmt.Sprintf("user-%d.slice", env.uid), fmt.Sprintf("user@%d.service", env.uid))
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "cgroup.controllers"))
+	if err != nil {
+		return nil, false
+	}
+	avail := strings.Fields(string(b))
+	var missing []string
+	for _, x := range need {
+		if !slices.Contains(avail, x) {
+			missing = append(missing, x)
+		}
+	}
+	if len(missing) == 0 {
+		return nil, true
+	}
+	return fail(fmt.Sprintf("controllers %s are not delegated to the manager: add them to its Delegate= line (for user@.service: /etc/systemd/system/user@.service.d/delegate.conf with [Service] and Delegate=cpu cpuset io memory pids) and restart it", strings.Join(missing, " ")),
+		"%s not in %s/cgroup.controllers", strings.Join(missing, ","), dir), true
 }
 
 func preflightCgroupParent(c cgroup.Cgroup, env preflightEnv) (string, *failure) {

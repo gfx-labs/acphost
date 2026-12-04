@@ -304,6 +304,47 @@ func TestPreflightSystemd(t *testing.T) {
 	assert.Contains(t, c.Hint, "driver cgroupfs")
 }
 
+// The leaf with the limits needs the controllers the manager delegates
+// (#339): the check reads the user manager's cgroup.controllers, and is
+// left out when it cannot.
+func TestPreflightSystemdControllers(t *testing.T) {
+	f := newPreflightFixture(t)
+	f.env.managerCheck = func() error { return nil }
+	s := Isolated{Cgroup: &cgroup.Cgroup{Driver: cgroup.DriverSystemd, MemoryMax: "1024", PidsMax: 8}}
+	mgr := filepath.Join(f.env.cgroupRoot, "user.slice", "user-4242.slice", "user@4242.service")
+	require.NoError(t, os.MkdirAll(mgr, 0o755))
+
+	write(t, filepath.Join(mgr, "cgroup.controllers"), "cpu memory pids\n")
+	r, err := preflight(s, f.env)
+	require.NoError(t, err)
+	assert.True(t, r.OK(), "%s", r)
+	assert.Equal(t, []string{"cgroup.slice", "cgroup.systemd", "cgroup.controllers"}, checkNames(r))
+
+	write(t, filepath.Join(mgr, "cgroup.controllers"), "cpu\n")
+	r, err = preflight(s, f.env)
+	require.NoError(t, err)
+	c := checkNamed(r, "cgroup.controllers")
+	assert.False(t, c.OK)
+	assert.Contains(t, c.Reason, "memory,pids not in")
+	assert.Contains(t, c.Hint, "Delegate=")
+
+	// No limits, nothing to delegate; an unreadable manager cgroup is
+	// not a failure.
+	s.Cgroup = &cgroup.Cgroup{Driver: cgroup.DriverSystemd}
+	r, _ = preflight(s, f.env)
+	assert.Equal(t, []string{"cgroup.slice", "cgroup.systemd"}, checkNames(r))
+	require.NoError(t, os.Remove(filepath.Join(mgr, "cgroup.controllers")))
+	s.Cgroup.MemoryMax = "1024"
+	r, _ = preflight(s, f.env)
+	assert.Equal(t, []string{"cgroup.slice", "cgroup.systemd"}, checkNames(r))
+
+	// The system manager is the root cgroup.
+	f.env.uid = 0
+	write(t, filepath.Join(f.env.cgroupRoot, "cgroup.controllers"), "cpu pids\n")
+	r, _ = preflight(s, f.env)
+	assert.Contains(t, checkNamed(r, "cgroup.controllers").Reason, "memory not in")
+}
+
 func checkNamed(r PreflightReport, name string) PreflightCheck {
 	for _, c := range r.Checks {
 		if c.Name == name {
