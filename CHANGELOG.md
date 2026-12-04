@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.7](https://github.com/gfx-labs/acphost/compare/v0.29.6...v0.29.7) (2026-12-04)
+
+
+### Bug fixes
+
+* **cgroup:** put systemd limits on the leaf, not the scope holder ([#339](https://github.com/gfx-labs/acphost/issues/339)) ([#345](https://github.com/gfx-labs/acphost/issues/345)) ([881ff4b](https://github.com/gfx-labs/acphost/commit/881ff4b4e911e49522d227086425087b23693872))
+
 ## [0.29.6](https://github.com/gfx-labs/acphost/compare/v0.29.5...v0.29.6) (2026-12-04)
 
 
