@@ -1025,6 +1025,68 @@ No API change. `Protocol` stays 1. Details in
   (#249).
 - godoc pass on `pkg/...` (#251).
 
+v0.21.0 (2026-11-06): systemd driver for the cgroup package, with
+transient scopes. `Protocol` stays 1 (#226, #230).
+
+v0.20.0 (2026-11-06): BREAKING. `Protocol` stays 1. `acphost.LockFile`
+and `acphost.PidFile` are removed and a host no longer writes `host.lock`
+or `host.pid`; `supervisor.lock` is the one lock (#222, #231). Guide:
+`docs/upgrade-v0.6-v0.22.md`.
+
+v0.19.1 (2026-11-06): fix. `Detached.Wait` no longer races its flock
+goroutine when the context ends (#227, #228).
+
+v0.19.0 (2026-11-06): start a detached host in a given cgroup (#223,
+#224).
+
+v0.18.1 (2026-11-06): fix. The host releases `host.lock` before
+`supervisor.lock` (#216, #217).
+
+v0.18.0 (2026-11-06): CLI `start --host` runs an ACP host detached
+(#211, #214).
+
+v0.17.0 (2026-11-06): the host runs on the `proc` detached supervisor
+(#210, #212).
+
+v0.16.1 (2026-11-06): fix. The userns helper locks to one thread before
+it clears capabilities (#204, #206).
+
+v0.16.0 (2026-11-06): CLI detached mode: `start`, `status`, `stop`,
+`wait` (#200, #203).
+
+v0.15.0 (2026-11-06): the user namespace maps the caller as ns root, so
+bwrap mounts as the controller (#162, #189).
+
+v0.14.0 (2026-11-06): BREAKING for Go callers. The root isolation type
+aliases are removed: use the `sandbox`, `cgroup` and `userns` packages.
+The JSON wire format is unchanged and `Protocol` stays 1 (#160, #192).
+Guide: `docs/upgrade-v0.6-v0.22.md`.
+
+v0.13.0 (2026-11-06): the `acphost` CLI, with `run` and host modes from
+a YAML config (#165, #182).
+
+v0.12.1 (2026-11-06): `proc.StartDetached` and `proc.Open` for commands
+that outlive the caller (#159, #177).
+
+v0.12.0 (2026-11-06): BREAKING. Import paths moved under `pkg/`, for
+example `.../pkg/acphost` and `.../pkg/proc`. `Protocol` stays 1 (#164,
+#175). Details in `docs/notes/164-pkg-layout.md`; guide:
+`docs/upgrade-v0.6-v0.22.md`.
+
+v0.11.3 (2026-11-06): `proc.Start`, and the host agent runs through it
+(#158, #172).
+
+v0.11.2 (2026-11-06): join existing namespaces with `Spec.Join` (#166,
+#171).
+
+v0.11.1 (2026-11-06): overlay mounts in the sandbox merge layer dirs
+onto one target (#163, #168).
+
+v0.11.0 (2026-11-06): BREAKING. Callers must call `proc.MaybeChild()`
+first in `main` and in `TestMain`. `Protocol` stays 1 (#157, #167).
+Details in `docs/notes/157-maybechild.md`; guide:
+`docs/upgrade-v0.6-v0.22.md`.
+
 v0.10.0 (2026-11-06): jobshop on v0.9.0 with the Preflight nft and DNS
 checks. No API change since v0.9.0. `Protocol` stays 1. Details in
 `docs/notes/151-release-v0.10.0.md`.
