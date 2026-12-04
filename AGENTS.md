@@ -7,6 +7,9 @@ github.com/gfx-labs/jobshop, its main user.
 
 - Check: `go build ./... && go vet ./... && go test ./... && golangci-lint run ./...`
   (golangci-lint v2.15.0, config `.golangci.yml`).
+- CI fails a pull request when README "Release notes" or the `Protocol`
+  line is behind the newest CHANGELOG release
+  (`scripts/check-readme-releases.sh`, `docs/notes/341-readme-release-check.md`).
 - This is a library. No dependency on jobshop or on any one agent or
   telemetry backend. Callers plug in behavior (for example conversation
   export) through interfaces or callbacks.
