@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -184,5 +185,88 @@ func TestRepoFilesParse(t *testing.T) {
 	}
 	if _, err := update(string(cl), string(rd)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// writeInputs writes a changelog and a README into a new dir.
+func writeInputs(t *testing.T, cl, rd string) (clPath, rdPath string) {
+	t.Helper()
+	dir := t.TempDir()
+	clPath, rdPath = filepath.Join(dir, "CHANGELOG.md"), filepath.Join(dir, "README.md")
+	if err := os.WriteFile(clPath, []byte(cl), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rdPath, []byte(rd), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return clPath, rdPath
+}
+
+func setArgs(t *testing.T, args ...string) {
+	t.Helper()
+	old := os.Args
+	t.Cleanup(func() { os.Args = old })
+	os.Args = append([]string{"readmerelease"}, args...)
+}
+
+// main runs in this process on the success path (so the coverage profile
+// sees it), with the paths from the arguments or, with none, CHANGELOG.md
+// and README.md in the working directory.
+func TestMainSuccess(t *testing.T) {
+	t.Run("paths from arguments", func(t *testing.T) {
+		cl, rd := writeInputs(t, changelog, readme)
+		setArgs(t, cl, rd)
+		main()
+		got, _ := os.ReadFile(rd)
+		if !strings.Contains(string(got), "\nv0.3.1 (2026-01-02)") {
+			t.Fatalf("README not updated:\n%s", got)
+		}
+	})
+	t.Run("default paths", func(t *testing.T) {
+		cl, rd := writeInputs(t, changelog, readme)
+		t.Chdir(filepath.Dir(cl))
+		setArgs(t)
+		main()
+		got, _ := os.ReadFile(rd)
+		if !strings.Contains(string(got), "\nv0.3.1 (2026-01-02)") {
+			t.Fatalf("README not updated:\n%s", got)
+		}
+	})
+	t.Run("only the changelog given", func(t *testing.T) {
+		cl, rd := writeInputs(t, changelog, readme)
+		t.Chdir(filepath.Dir(cl))
+		setArgs(t, cl)
+		main()
+		got, _ := os.ReadFile(rd)
+		if !strings.Contains(string(got), "\nv0.3.1 (2026-01-02)") {
+			t.Fatalf("README not updated:\n%s", got)
+		}
+	})
+}
+
+// A failure exits 1 with the message on stderr. main calls os.Exit, so
+// this runs the test binary again as the command; that child's coverage
+// is not in the parent's profile, which the success test above covers.
+func TestMainExitsOnError(t *testing.T) {
+	if os.Getenv("READMERELEASE_RUN_MAIN") == "1" {
+		setArgs(t, os.Getenv("READMERELEASE_CL"), os.Getenv("READMERELEASE_RD"))
+		main()
+		return // not reached: main exits
+	}
+	dir := t.TempDir()
+	rd := filepath.Join(dir, "README.md")
+	if err := os.WriteFile(rd, []byte(readme), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestMainExitsOnError$")
+	cmd.Env = append(os.Environ(), "READMERELEASE_RUN_MAIN=1",
+		"READMERELEASE_CL="+filepath.Join(dir, "missing.md"), "READMERELEASE_RD="+rd)
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+		t.Fatalf("err %v, want exit status 1: %s", err, out)
+	}
+	if !strings.Contains(string(out), "readmerelease: ") || !strings.Contains(string(out), "missing.md") {
+		t.Fatalf("stderr %q does not name the error", out)
 	}
 }
