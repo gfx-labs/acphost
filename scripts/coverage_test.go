@@ -68,3 +68,103 @@ func TestMergeCoverageErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestCoverageFloor(t *testing.T) {
+	needBash(t)
+	dir := t.TempDir()
+	floor := writeFile(t, dir, "floor.txt", "# a comment\n\n90 x/above\n90 x/at # trailing comment\n90 x/under\n90 x/gone\n")
+	pkgs := writeFile(t, dir, "pkgs.txt", "89.9 x/under\n90.0 x/at\n95.3 x/above\n50.0 x/nofloor\n")
+	allGood := writeFile(t, dir, "good.txt", "90.0 x/above\n90.0 x/at\n91.0 x/under\n90.0 x/gone\n")
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantFail bool
+		want     []string
+		notWant  []string
+	}{
+		{
+			name:    "warn mode lists problems and exits 0",
+			args:    []string{pkgs, floor},
+			want:    []string{"- under: `x/under` is 89.9%, minimum 90%", "- missing from the report: `x/gone`", "- no floor line: `x/nofloor`"},
+			notWant: []string{"x/above", "x/at`", "No package"},
+		},
+		{
+			name:     "strict exits 1 on a package under",
+			args:     []string{"--strict", pkgs, floor},
+			wantFail: true,
+			want:     []string{"x/under"},
+		},
+		{
+			name:     "strict flag after the files",
+			args:     []string{pkgs, floor, "--strict"},
+			wantFail: true,
+			want:     []string{"x/under"},
+		},
+		{
+			name: "all at or above the floor",
+			args: []string{"--strict", allGood, floor},
+			want: []string{"No package is under its minimum."},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := exec.Command("bash", append([]string{"coverage-floor.sh"}, tt.args...)...).CombinedOutput()
+			if failed := err != nil; failed != tt.wantFail {
+				t.Fatalf("err = %v, want failure %v: %s", err, tt.wantFail, res)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(string(res), w) {
+					t.Errorf("output lacks %q:\n%s", w, res)
+				}
+			}
+			for _, w := range tt.notWant {
+				if strings.Contains(string(res), w) {
+					t.Errorf("output has %q:\n%s", w, res)
+				}
+			}
+		})
+	}
+
+	// A missing floor line or package alone never fails strict, except
+	// a floored package gone from the report.
+	onlyNoFloor := writeFile(t, dir, "nf.txt", "90.0 x/above\n90.0 x/at\n90.0 x/under\n90.0 x/gone\n1.0 x/extra\n")
+	if res, err := exec.Command("bash", "coverage-floor.sh", "--strict", onlyNoFloor, floor).CombinedOutput(); err != nil || !strings.Contains(string(res), "no floor line: `x/extra`") {
+		t.Fatalf("no floor line under --strict: %v: %s", err, res)
+	}
+}
+
+func TestCoverageFloorErrors(t *testing.T) {
+	needBash(t)
+	dir := t.TempDir()
+	good := writeFile(t, dir, "good.txt", "90.0 x/a\n")
+	bad := writeFile(t, dir, "bad.txt", "ninety x/a\n")
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no arguments", nil, "usage:"},
+		{"unreadable file", []string{good, filepath.Join(dir, "none.txt")}, "cannot read"},
+		{"bad floor line", []string{good, bad}, "bad floor line 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := exec.Command("bash", append([]string{"coverage-floor.sh"}, tt.args...)...).CombinedOutput()
+			if err == nil || !strings.Contains(string(res), tt.want) {
+				t.Fatalf("got %v: %s, want failure with %q", err, res, tt.want)
+			}
+		})
+	}
+}
+
+// The checked-in floor file parses: against an empty report every
+// floored package is missing, so --strict fails and lists them.
+func TestCoverageFloorFile(t *testing.T) {
+	needBash(t)
+	empty := writeFile(t, t.TempDir(), "empty.txt", "")
+	res, err := exec.Command("bash", "coverage-floor.sh", "--strict", empty, "coverage-floor.txt").CombinedOutput()
+	if err == nil || !strings.Contains(string(res), "- missing from the report: `github.com/gfx-labs/acphost/pkg/xerr`") {
+		t.Fatalf("got %v: %s", err, res)
+	}
+}
