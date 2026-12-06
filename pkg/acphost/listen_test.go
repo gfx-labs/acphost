@@ -524,3 +524,37 @@ func TestTLSPathsNotInAgentEnv(t *testing.T) {
 		assert.NotContains(t, string(env), p)
 	}
 }
+
+// WithListening runs once, after listen.json is written and with the bound
+// address, and not at all for a host with no Spec.Listen.
+func TestWithListening(t *testing.T) {
+	t.Run("called once with the bound address", func(t *testing.T) {
+		dir := t.TempDir()
+		var infos []acphost.ListenInfo
+		var fileSeen bool
+		acphosttest.Start(t, dir, acphost.Spec{
+			Session: "s1", Command: writeAgent(t, dir, echoAgent), Dir: dir, GCRootDir: dir,
+			LeaseMS: 60_000, Listen: "127.0.0.1:0",
+		}, acphost.WithListening(func(l acphost.ListenInfo) {
+			infos = append(infos, l)
+			_, fileSeen = acphost.ReadListen(dir)
+		}))
+		require.Len(t, infos, 1)
+		assert.True(t, fileSeen, "listen.json is written before the callback")
+		_, port, err := net.SplitHostPort(infos[0].Addr)
+		require.NoError(t, err)
+		assert.NotEqual(t, "0", port, "the bound port, not the asked one")
+		assert.False(t, infos[0].TLS)
+		onDisk, ok := acphost.ReadListen(dir)
+		require.True(t, ok)
+		assert.Equal(t, onDisk, infos[0])
+	})
+	t.Run("not called without a listen address", func(t *testing.T) {
+		dir := t.TempDir()
+		called := false
+		acphosttest.Start(t, dir, acphost.Spec{
+			Session: "s1", Command: writeAgent(t, dir, echoAgent), Dir: dir, GCRootDir: dir, LeaseMS: 60_000,
+		}, acphost.WithListening(func(acphost.ListenInfo) { called = true }))
+		assert.False(t, called)
+	})
+}
