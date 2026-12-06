@@ -22,6 +22,19 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BRANCH: ${{ github.head_ref }}
 
+  # Reachable vulnerabilities in the code or the standard library (#376).
+  # Default symbol mode: a finding in a package the code never calls
+  # does not fail. Exit 3 means a reachable finding. The pin is in
+  # docs/notes/376-govulncheck.md.
+  govulncheck:
+    runs-on: ubicloud-standard-2-ubuntu-2604
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: CGO_ENABLED=0 go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
   go:
     runs-on: ubicloud-standard-2-ubuntu-2604
     steps:
