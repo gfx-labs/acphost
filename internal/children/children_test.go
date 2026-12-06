@@ -106,7 +106,7 @@ func TestScanChildren(t *testing.T) {
 }
 
 func TestRun(t *testing.T) {
-	assert.NoError(t, Run(exec.Command("true")))
+	assert.NoError(t, Run(exec.Command("sh", "-c", "exit 0")))
 
 	err := Run(exec.Command("sh", "-c", "exit 3"))
 	var ee *exec.ExitError
