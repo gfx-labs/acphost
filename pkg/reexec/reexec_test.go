@@ -322,7 +322,9 @@ func TestUsernsInitSetgroupsFails(t *testing.T) {
 // usernsChild
 
 func TestUsernsChildNoConfigFd(t *testing.T) {
-	res := run(t, Userns, nil, nil, "true")
+	// The nil entry closes fd 3 in the child: CI runners leave an fd 3
+	// open in the test process, which the child would otherwise inherit.
+	res := run(t, Userns, nil, []*os.File{nil}, "true")
 	assert.Equal(t, 127, res.code, res.out)
 	assert.Contains(t, res.out, "acphost userns: read fd 3")
 }
@@ -395,7 +397,7 @@ func pdeathCfg(t *testing.T) []*os.File {
 }
 
 func TestPdeathNoConfig(t *testing.T) {
-	res := run(t, Pdeath, nil, nil, "true")
+	res := run(t, Pdeath, nil, []*os.File{nil, nil}, "true")
 	assert.Equal(t, 127, res.code, res.out)
 	assert.Contains(t, res.out, "acphost pdeath:")
 }
