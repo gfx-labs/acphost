@@ -1,6 +1,7 @@
 package children
 
 import (
+	"log/slog"
 	"os"
 	"os/exec"
 	"strconv"
@@ -59,4 +60,105 @@ func TestTrackedPidReuse(t *testing.T) {
 	trackMu.Lock()
 	delete(tracked, pid)
 	trackMu.Unlock()
+}
+
+// scanChildren finds a direct child through /proc, and only a child.
+func TestScanChildren(t *testing.T) {
+	cmd := exec.Command("sleep", "30")
+	require.NoError(t, cmd.Start())
+	done := false
+	t.Cleanup(func() {
+		if !done {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
+
+	pids := scanChildren()
+	assert.Contains(t, pids, cmd.Process.Pid)
+	assert.NotContains(t, pids, os.Getpid(), "not the process itself")
+	for _, p := range pids {
+		_, ppid, _ := procState(p)
+		assert.Equal(t, os.Getpid(), ppid, "pid %d", p)
+	}
+
+	// A grandchild is not a child.
+	gc := exec.Command("sh", "-c", "sleep 30 & echo $!; wait")
+	out, err := gc.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, gc.Start())
+	t.Cleanup(func() { _ = gc.Process.Kill(); _ = gc.Wait() })
+	buf := make([]byte, 32)
+	n, err := out.Read(buf)
+	require.NoError(t, err)
+	grand, err := strconv.Atoi(strings.TrimSpace(string(buf[:n])))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = unix.Kill(grand, unix.SIGKILL) })
+	pids = scanChildren()
+	assert.Contains(t, pids, gc.Process.Pid)
+	assert.NotContains(t, pids, grand)
+
+	// Once reaped it is gone from the list.
+	require.NoError(t, cmd.Process.Kill())
+	_ = cmd.Wait()
+	done = true
+	assert.NotContains(t, scanChildren(), cmd.Process.Pid)
+}
+
+func TestRun(t *testing.T) {
+	assert.NoError(t, Run(exec.Command("sh", "-c", "exit 0")))
+
+	err := Run(exec.Command("sh", "-c", "exit 3"))
+	var ee *exec.ExitError
+	require.ErrorAs(t, err, &ee)
+	assert.Equal(t, 3, ee.ExitCode())
+
+	assert.Error(t, Run(exec.Command("/nonexistent/acphost-cmd")), "a command that does not start")
+}
+
+func TestProcState(t *testing.T) {
+	state, ppid, started := procState(os.Getpid())
+	assert.Contains(t, "RS", string(state))
+	assert.Equal(t, os.Getppid(), ppid)
+	assert.NotZero(t, started)
+
+	// A pid no process has: the documented "cannot be read" result.
+	state, ppid, started = procState(1 << 30)
+	assert.Zero(t, state)
+	assert.Equal(t, -1, ppid)
+	assert.Zero(t, started)
+}
+
+func TestChildPids(t *testing.T) {
+	cmd := exec.Command("sleep", "30")
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	pids, ok := childPids()
+	if !ok {
+		t.Skip("kernel has no /proc/<pid>/task/<tid>/children")
+	}
+	assert.Contains(t, pids, cmd.Process.Pid)
+}
+
+// The reaper collects an orphan without being asked, and stop returns.
+func TestStartReaper(t *testing.T) {
+	require.NoError(t, unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0))
+	stop := StartReaper(slog.New(slog.DiscardHandler))
+	stopped := false
+	t.Cleanup(func() {
+		if !stopped {
+			stop()
+		}
+	})
+
+	orphan := exec.Command("sh", "-c", "(sleep 0.1 & echo $!) ")
+	out, err := orphan.Output()
+	require.NoError(t, err)
+	opid, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	require.NoError(t, err)
+	// SIGCHLD wakes it when the orphan exits; the five second tick backs it up.
+	require.Eventually(t, func() bool { return gone(opid) }, 10*time.Second, 20*time.Millisecond)
+
+	stop()
+	stopped = true
 }
