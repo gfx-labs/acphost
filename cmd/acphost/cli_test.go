@@ -26,6 +26,15 @@ func fakeBin(t *testing.T) string {
 	return p
 }
 
+// selfExe is a command that is always on the host, by absolute path: the
+// minimal-path CI job has no true on PATH to look up.
+func selfExe(t *testing.T) string {
+	t.Helper()
+	p, err := os.Executable()
+	require.NoError(t, err)
+	return p
+}
+
 // subIDs points the subuid and subgid paths at files holding lines, for
 // the length of the test. Tests that use it must not run in parallel.
 func subIDs(t *testing.T, uidLines, gidLines string) {
@@ -89,7 +98,7 @@ func TestBadUsage(t *testing.T) {
 
 func TestHostFailures(t *testing.T) {
 	spec := func() acphost.Spec {
-		return acphost.Spec{Protocol: acphost.Protocol, Session: "t", Command: "true", Dir: t.TempDir()}
+		return acphost.Spec{Protocol: acphost.Protocol, Session: "t", Command: selfExe(t), Dir: t.TempDir()}
 	}
 	t.Run("dir under a file", func(t *testing.T) {
 		f := filepath.Join(t.TempDir(), "file")
@@ -140,7 +149,7 @@ func TestDescribePaths(t *testing.T) {
 
 func TestCheck(t *testing.T) {
 	dir := t.TempDir()
-	good := acphost.Spec{Protocol: acphost.Protocol, Session: "t", Command: "true", Dir: dir}
+	good := acphost.Spec{Protocol: acphost.Protocol, Session: "t", Command: selfExe(t), Dir: dir}
 
 	t.Run("plain spec", func(t *testing.T) {
 		var out, errb bytes.Buffer
@@ -181,7 +190,7 @@ func TestCheckAndPrintCommands(t *testing.T) {
 	dir := t.TempDir()
 	t.Run("check", func(t *testing.T) {
 		var out, errb bytes.Buffer
-		assert.Equal(t, 0, run([]string{"run", "--check", "--dir", dir, "--", "true"}, nil, &out, &errb), errb.String())
+		assert.Equal(t, 0, run([]string{"run", "--check", "--dir", dir, "--", selfExe(t)}, nil, &out, &errb), errb.String())
 		assert.Equal(t, "ok   spawn\n", out.String())
 	})
 	t.Run("check fails", func(t *testing.T) {
