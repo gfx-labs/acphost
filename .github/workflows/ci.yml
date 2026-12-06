@@ -130,6 +130,11 @@ jobs:
             tail -1 coverage-func.txt
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          # Floor per package (#373). Warn only: no --strict.
+          {
+            echo '### Coverage floor'
+            scripts/coverage-floor.sh coverage-packages.txt scripts/coverage-floor.txt
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:

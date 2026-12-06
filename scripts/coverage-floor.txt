@@ -1,0 +1,17 @@
+# Minimum statement coverage per package (#373): "<percent> <package>".
+# Compared with coverage-packages.txt by scripts/coverage-floor.sh.
+# Set 1 to 2 points under the value measured in master run 47714742410
+# (head dbb43e2), rounded down. Raise a floor when a package improves;
+# lower one only with a reason in the PR. See docs/notes/373-coverage-floor.md.
+78 github.com/gfx-labs/acphost/pkg/acphosttest
+81 github.com/gfx-labs/acphost/cmd/acphost
+85 github.com/gfx-labs/acphost/pkg/cgroup
+86 github.com/gfx-labs/acphost/pkg/proc
+87 github.com/gfx-labs/acphost/pkg/acphost
+89 github.com/gfx-labs/acphost/pkg/reexec
+90 github.com/gfx-labs/acphost/internal/children
+91 github.com/gfx-labs/acphost/pkg/sandbox
+92 github.com/gfx-labs/acphost/pkg/userns
+94 github.com/gfx-labs/acphost/scripts/readmerelease
+98 github.com/gfx-labs/acphost/pkg/trace
+98 github.com/gfx-labs/acphost/pkg/xerr
