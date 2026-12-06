@@ -53,7 +53,7 @@ jobs:
       # TestSandboxPastaDNS error (#131, #178). rc keeps the test exit code.
       - name: sandbox tests
         run: |
-          go test -json -race -v -run 'TestSandbox|TestUserns' ./... > test-sandbox.json || rc=$?
+          go test -json -race -v -coverprofile=cover-sandbox.out -coverpkg=./... -run 'TestSandbox|TestUserns' ./... > test-sandbox.json || rc=$?
           jq -j 'select(.Action == "output") | .Output' test-sandbox.json
           exit "${rc:-0}"
       # Pasta tests have flaked on master after passing once on their PR
@@ -61,7 +61,7 @@ jobs:
       - name: pasta tests x5
         if: success() || failure()
         run: |
-          go test -json -race -count=5 -run 'TestSandboxPasta' ./... > test-pasta.json || rc=$?
+          go test -json -race -count=5 -coverprofile=cover-pasta.out -coverpkg=./... -run 'TestSandboxPasta' ./... > test-pasta.json || rc=$?
           jq -j 'select(.Action == "output") | .Output' test-pasta.json
           exit "${rc:-0}"
       # Cgroup integration tests need a delegated cgroup with memory and
@@ -77,7 +77,7 @@ jobs:
           echo '+memory +pids' | sudo tee $P/cgroup.subtree_control >/dev/null
           sudo chown -R "$(id -u):$(id -g)" $P
           echo $$ | sudo tee $P/test/cgroup.procs >/dev/null
-          ACPHOST_TEST_CGROUP=$P go test -json -race -count=1 -v -run 'TestCgroup|TestMatrix|TestNoFields' ./... > test-cgroup.json || rc=$?
+          ACPHOST_TEST_CGROUP=$P go test -json -race -count=1 -v -coverprofile=cover-cgroup.out -coverpkg=./... -run 'TestCgroup|TestMatrix|TestNoFields' ./... > test-cgroup.json || rc=$?
           jq -j 'select(.Action == "output") | .Output' test-cgroup.json
           exit "${rc:-0}"
       # The systemd cgroup driver tests (#226) need a user manager and
@@ -99,7 +99,7 @@ jobs:
           timeout 120 systemctl --user is-system-running --wait || true
           systemctl --user is-system-running || true
           systemd-run --user --scope --quiet --collect env PATH="$PATH" HOME="$HOME" GOCACHE="$(go env GOCACHE)" GOMODCACHE="$(go env GOMODCACHE)" \
-            go test -json -race -count=3 -v -run 'TestSystemd' ./... > test-systemd.json || rc=$?
+            go test -json -race -count=3 -v -coverprofile=cover-systemd.out -coverpkg=./... -run 'TestSystemd' ./... > test-systemd.json || rc=$?
           jq -j 'select(.Action == "output") | .Output' test-systemd.json
           if jq -e 'select(.Action == "skip" and .Test != null)' test-systemd.json >/dev/null; then
             echo "systemd tests skipped"; exit 1
@@ -109,9 +109,36 @@ jobs:
       - name: other tests
         if: success() || failure()
         run: |
-          go test -json -race -skip 'TestSandbox|TestUserns|TestCgroup|TestMatrix|TestNoFields|TestSystemd' ./... > test-other.json || rc=$?
+          go test -json -race -coverprofile=cover-other.out -coverpkg=./... -skip 'TestSandbox|TestUserns|TestCgroup|TestMatrix|TestNoFields|TestSystemd' ./... > test-other.json || rc=$?
           jq -j 'select(.Action == "output") | .Output' test-other.json
           exit "${rc:-0}"
+      # Coverage (#357): each test step above writes cover-<step>.out with
+      # -coverpkg=./..., so a package is measured by every test that
+      # reaches it, not only its own. Merge them and report. Never a
+      # gate: the step cannot fail the job.
+      - name: coverage report
+        if: success() || failure()
+        continue-on-error: true
+        run: |
+          scripts/merge-coverage.sh coverage.out cover-*.out
+          go tool cover -func coverage.out > coverage-func.txt
+          scripts/coverage-packages.sh coverage.out > coverage-packages.txt
+          {
+            echo '### Coverage by package (lowest first)'
+            echo '```'
+            cat coverage-packages.txt
+            tail -1 coverage-func.txt
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: coverage
+          path: |
+            coverage.out
+            coverage-func.txt
+            coverage-packages.txt
+          if-no-files-found: ignore
       # failed-tests.json is what `jobshop report ci-failures` reads: a
       # list of {package, test} for each failed test across the steps.
       - name: list failed tests
