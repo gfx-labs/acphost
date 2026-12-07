@@ -97,7 +97,7 @@ Both give old and new code for each breaking change. In short:
    `exec`, `attach`, `cancel`, `ls` and `rm` commands, which left the
    `acphost` CLI (v0.27; they were only in v0.25 and v0.26).
 
-`Protocol` is 1 in every release to date (v0.1.0 to v0.29.10). From v0.3: `docs/notes/68-upgrade-v0.3-v0.6.md`.
+`Protocol` is 1 in every release to date (v0.1.0 to v0.29.11). From v0.3: `docs/notes/68-upgrade-v0.3-v0.6.md`.
 
 ## Library quick start
 
@@ -928,6 +928,11 @@ for Main and removes supervisor.pid. While Main runs its SIGTERM and SIGINT
 handlers apply to the whole test process. See `docs/notes/114-acphosttest.md`.
 
 ## Release notes
+
+v0.29.11 (2026-12-07): `Protocol` stays 1.
+
+- host: copy a shared journal line before appending a newline in
+  writeLoop (#407).
 
 v0.29.10 (2026-12-07): `Protocol` stays 1.
 
