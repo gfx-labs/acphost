@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"time"
 )
@@ -22,6 +23,8 @@ type Frame struct {
 // path names journal.ndjson; once compressed, journal.ndjson.zst is read
 // instead. The returned offset is into the uncompressed journal.
 func ReadJournal(path string, since int64) ([]Frame, int64, error) {
+	// -MinInt64 overflows and made the tail slice below panic.
+	since = max(since, -math.MaxInt64)
 	s, err := openSource(path)
 	if err != nil {
 		return nil, 0, err
