@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.13](https://github.com/gfx-labs/acphost/compare/v0.29.12...v0.29.13) (2026-12-07)
+
+
+### Bug fixes
+
+* **cgroup:** read negative and overflowing counters as 0 and test the stat readers ([#435](https://github.com/gfx-labs/acphost/issues/435)) ([#438](https://github.com/gfx-labs/acphost/issues/438)) ([d5def3b](https://github.com/gfx-labs/acphost/commit/d5def3b1c7e45ec1e021a5f09efbab05eeab077d))
+
 ## [0.29.12](https://github.com/gfx-labs/acphost/compare/v0.29.11...v0.29.12) (2026-12-07)
 
 
