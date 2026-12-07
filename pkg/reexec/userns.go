@@ -2,6 +2,7 @@ package reexec
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"runtime"
@@ -61,27 +62,40 @@ func InitEnv(uid, gid int, groups []int) string {
 	return fmt.Sprintf("%d:%d:%s", uid, gid, strings.Join(gs, ","))
 }
 
+// parseInitEnv reads InitEnv's form into u. It sets the UID, GID and
+// Groups of u only when it returns true. An id must be a uint32 other
+// than -1: the syscall wrappers truncate a wider int (4294967296 would
+// become root) and take -1 as "keep" (#379).
 func parseInitEnv(s string, u *UsernsConfig) bool {
 	f := strings.Split(s, ":")
 	if len(f) != 3 {
 		return false
 	}
-	var err1, err2 error
-	u.UID, err1 = strconv.Atoi(f[0])
-	u.GID, err2 = strconv.Atoi(f[1])
-	if err1 != nil || err2 != nil {
+	uid, ok1 := parseID(f[0])
+	gid, ok2 := parseID(f[1])
+	if !ok1 || !ok2 {
 		return false
 	}
+	var groups []int
 	if f[2] != "" {
 		for _, g := range strings.Split(f[2], ",") {
-			n, err := strconv.Atoi(g)
-			if err != nil {
+			n, ok := parseID(g)
+			if !ok {
 				return false
 			}
-			u.Groups = append(u.Groups, n)
+			groups = append(groups, n)
 		}
 	}
+	u.UID, u.GID, u.Groups = uid, gid, groups
 	return true
+}
+
+func parseID(s string) (int, bool) {
+	n, err := strconv.ParseUint(s, 10, 32)
+	if err != nil || n == math.MaxUint32 {
+		return 0, false
+	}
+	return int(n), true
 }
 
 // usernsChild runs in the re-exec'd host binary, already in the new user

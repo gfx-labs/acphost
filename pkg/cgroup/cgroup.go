@@ -322,7 +322,10 @@ func enableControllers(dir string, controllers []string) error {
 // ReadFields returns the whitespace-separated fields of file, nil if
 // it cannot be read.
 func ReadFields(file string) []string {
-	b, _ := os.ReadFile(file)
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return nil // not an empty non-nil slice, as the comment says
+	}
 	return strings.Fields(string(b))
 }
 

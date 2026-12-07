@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"reason\":\"r\",\"exit_code\":\"x\"}")
