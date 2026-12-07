@@ -1,0 +1,1 @@
+{"reason":"spawn failed","exit_code":-1,"error":"start agent: exec: \"/nope\": no such file","setup_error":"start agent: exec: \"/nope\": no such file"}
