@@ -96,7 +96,10 @@ func checkMountKeys(ms []sandbox.Mount) error {
 }
 
 // parseMount reads SRC[:DST].
-func parseMount(s string) sandbox.Mount {
+func parseMount(s string) (sandbox.Mount, error) {
 	src, dst, _ := strings.Cut(s, ":")
-	return sandbox.Mount{Src: src, Dst: dst}
+	if src == "" {
+		return sandbox.Mount{}, fmt.Errorf("mount %q: no source, want SRC[:DST]", s)
+	}
+	return sandbox.Mount{Src: src, Dst: dst}, nil
 }
