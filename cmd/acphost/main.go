@@ -85,10 +85,18 @@ func (i isolation) load(stdin io.Reader) (Config, error) {
 			c.Sandbox.Network = i.network
 		}
 		for _, m := range i.ro {
-			c.Sandbox.RO = append(c.Sandbox.RO, parseMount(m))
+			mt, err := parseMount(m)
+			if err != nil {
+				return c, fmt.Errorf("--ro: %w", err)
+			}
+			c.Sandbox.RO = append(c.Sandbox.RO, mt)
 		}
 		for _, m := range i.rw {
-			c.Sandbox.RW = append(c.Sandbox.RW, parseMount(m))
+			mt, err := parseMount(m)
+			if err != nil {
+				return c, fmt.Errorf("--rw: %w", err)
+			}
+			c.Sandbox.RW = append(c.Sandbox.RW, mt)
 		}
 	}
 	for _, j := range i.join {
