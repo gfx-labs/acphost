@@ -1,0 +1,6 @@
+{"seq":1,"t":1793516305387,"from":"controller","msg":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}}
+{"seq":2,"t":1793516305387,"from":"agent","msg":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}}
+{"seq":3,"t":1793516305387,"from":"controller","msg":{"jsonrpc":"2.0","method":"session/cancel","params":{"sessionId":"s1"}}}
+{"seq":4,"t":1793516305387,"from":"agent","msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hi"}}}}}
+{"seq":5,"t":1793516305387,"from":"agent","msg":{"jsonrpc":"2.0","id":"r1","method":"session/request_permission","params":{"sessionId":"s1"}}}
+{"seq":6,"t":1793516305387,"from":"controller","msg":{"jsonrpc":"2.0","id":"r1","result":{"outcome":{"outcome":"cancelled"}}}}
