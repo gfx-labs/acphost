@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/user"
 	"slices"
@@ -44,7 +45,9 @@ func (r Range) contains(id int) bool { return id >= r.Start && id-r.Start < r.Co
 
 // ParseSubIDs reads subuid/subgid lines ("name:start:count") and returns
 // the ranges whose owner is name or the numeric uid. Comments and blank
-// lines are skipped; malformed lines are an error.
+// lines are skipped; malformed lines are an error, and so is a range
+// whose end does not fit an int. A range with count 0 holds no id and is
+// dropped, so every returned range has a positive count.
 func ParseSubIDs(r io.Reader, name string, uid int) ([]Range, error) {
 	var out []Range
 	uidStr := strconv.Itoa(uid)
@@ -60,10 +63,10 @@ func ParseSubIDs(r io.Reader, name string, uid int) ([]Range, error) {
 		}
 		start, err1 := strconv.Atoi(f[1])
 		count, err2 := strconv.Atoi(f[2])
-		if err1 != nil || err2 != nil || start < 0 || count < 0 {
+		if err1 != nil || err2 != nil || start < 0 || count < 0 || start > math.MaxInt-count {
 			return nil, fmt.Errorf("line %d: bad start or count", n)
 		}
-		if f[0] == uidStr || (name != "" && f[0] == name) {
+		if count > 0 && (f[0] == uidStr || (name != "" && f[0] == name)) {
 			out = append(out, Range{Start: start, Count: count})
 		}
 	}

@@ -1,0 +1,23 @@
+# Dependency updates (#377). See docs/notes/377-dependabot.md.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      # Minor and patch bumps in one PR; a major bump stays its own PR
+      # so its API change gets a review.
+      go-deps:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      actions:
+        patterns: ["*"]
