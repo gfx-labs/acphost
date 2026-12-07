@@ -22,6 +22,20 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BRANCH: ${{ github.head_ref }}
 
+  # Warn only (#418): a test, ci, chore, build or refactor title on a PR
+  # that changes non-test Go code ships in no release. The checkout of a
+  # pull request is a merge commit, so HEAD^1 is the base.
+  pr-type:
+    if: github.event_name == 'pull_request'
+    runs-on: ubicloud-standard-2-ubuntu-2604
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - run: git diff --name-only HEAD^1 HEAD | scripts/check-pr-type.sh "$PR_TITLE"
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+
   # Reachable vulnerabilities in the code or the standard library (#376).
   # Default symbol mode: a finding in a package the code never calls
   # does not fail. Exit 3 means a reachable finding. The pin is in
