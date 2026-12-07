@@ -5,9 +5,9 @@
 # lower one only with a reason in the PR. See docs/notes/373-coverage-floor.md.
 78 github.com/gfx-labs/acphost/pkg/acphosttest
 86 github.com/gfx-labs/acphost/cmd/acphost
-85 github.com/gfx-labs/acphost/pkg/cgroup
+86 github.com/gfx-labs/acphost/pkg/cgroup
 86 github.com/gfx-labs/acphost/pkg/proc
-87 github.com/gfx-labs/acphost/pkg/acphost
+88 github.com/gfx-labs/acphost/pkg/acphost
 89 github.com/gfx-labs/acphost/pkg/reexec
 90 github.com/gfx-labs/acphost/internal/children
 91 github.com/gfx-labs/acphost/pkg/sandbox
