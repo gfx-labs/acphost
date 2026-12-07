@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/gfx-labs/acphost/pkg/proc"
 	"github.com/gfx-labs/acphost/pkg/reexec"
@@ -28,12 +30,33 @@ func TestMain(m *testing.M) {
 	if fifo := os.Getenv("PROC_TEST_START_CHILD"); fifo != "" {
 		startChild(fifo)
 	}
+	if code := os.Getenv("PROC_TEST_MAPTOOL_EXIT"); code != "" {
+		// Run as a fake newuidmap or newgidmap (argv_test.go).
+		if n, err := strconv.Atoi(code); err == nil && (filepath.Base(os.Args[0]) == "newuidmap" || filepath.Base(os.Args[0]) == "newgidmap") {
+			if os.Getenv("PROC_TEST_MAPTOOL_WAIT_ZOMBIE") != "" && len(os.Args) > 1 {
+				waitZombie(os.Args[1])
+			}
+			os.Exit(n)
+		}
+	}
 	if os.Getenv("PROC_TEST_PLAIN") != "" {
 		// Reached main: no helper ran.
 		_, _ = os.Stdout.WriteString("plain main\n")
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+// waitZombie returns once process pid has exited (not yet reaped by its
+// parent), so its fds are closed.
+func waitZombie(pid string) {
+	for range 1000 {
+		b, err := os.ReadFile("/proc/" + pid + "/stat")
+		if err != nil || strings.Contains(string(b), ") Z ") {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func self(t *testing.T, argv0 string, extra ...string) *exec.Cmd {
