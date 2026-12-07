@@ -193,28 +193,30 @@ func WriteSpec(dir string, s Spec) error {
 	return os.WriteFile(filepath.Join(dir, SpecFile), b, 0o600)
 }
 
-// ReadSpec loads the spec from dir.
+// ReadSpec loads the spec from dir. On an error it returns the zero Spec,
+// not the part of the file that decoded.
 func ReadSpec(dir string) (Spec, error) {
 	var s Spec
 	b, err := os.ReadFile(filepath.Join(dir, SpecFile))
 	if err != nil {
-		return s, err
+		return Spec{}, err
 	}
 	if err := json.Unmarshal(b, &s); err != nil {
-		return s, fmt.Errorf("%s: %w", SpecFile, err)
+		return Spec{}, fmt.Errorf("%s: %w", SpecFile, err)
 	}
 	if s.Protocol != Protocol {
-		return s, fmt.Errorf("%s: protocol %d, this build speaks %d", SpecFile, s.Protocol, Protocol)
+		return Spec{}, fmt.Errorf("%s: protocol %d, this build speaks %d", SpecFile, s.Protocol, Protocol)
 	}
 	return s, nil
 }
 
-// ReadExit loads exit.json if the host wrote one.
+// ReadExit loads exit.json if the host wrote one. It returns the zero
+// Exit and false for a missing or unreadable file.
 func ReadExit(dir string) (Exit, bool) {
 	var e Exit
 	b, err := os.ReadFile(filepath.Join(dir, ExitFile))
 	if err != nil || json.Unmarshal(b, &e) != nil {
-		return e, false
+		return Exit{}, false
 	}
 	return e, true
 }

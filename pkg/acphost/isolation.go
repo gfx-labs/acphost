@@ -33,18 +33,19 @@ type UserApplied = proc.UserApplied
 type NetworkApplied = proc.NetworkApplied
 
 // ReadIsolation loads isolation.json. It reports false, with no error,
-// when the file is absent, as with a host older than this file.
+// when the file is absent, as with a host older than this file. On an
+// error it returns the zero Isolation.
 func ReadIsolation(dir string) (Isolation, bool, error) {
 	var iso Isolation
 	b, err := os.ReadFile(filepath.Join(dir, IsolationFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return iso, false, nil
+		return Isolation{}, false, nil
 	}
 	if err != nil {
-		return iso, false, err
+		return Isolation{}, false, err
 	}
 	if err := json.Unmarshal(b, &iso); err != nil {
-		return iso, false, fmt.Errorf("%s: %w", IsolationFile, err)
+		return Isolation{}, false, fmt.Errorf("%s: %w", IsolationFile, err)
 	}
 	return iso, true, nil
 }
