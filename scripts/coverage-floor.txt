@@ -3,13 +3,16 @@
 # Set 1 to 2 points under the value measured in master run 47761028264
 # (head 63d7bde), rounded down. Raise a floor when a package improves;
 # lower one only with a reason in the PR. See docs/notes/373-coverage-floor.md.
+# pkg/cgroup and pkg/proc were raised in #445 (after #435, #436, #437),
+# from runs 47789995546 (head bd4ab88), 47790703284 and 47790803212;
+# see docs/notes/445-coverage-floors.md.
 # acphosttest and acphost were lowered in #425: across the last 7 master
 # runs acphosttest measured 94.5 or, twice, 92.7 and acphost 90.0 to 91.0
 # on the same code, so the 93 and 90 floors failed a green master.
 91 github.com/gfx-labs/acphost/pkg/acphosttest
 87 github.com/gfx-labs/acphost/cmd/acphost
-86 github.com/gfx-labs/acphost/pkg/cgroup
-86 github.com/gfx-labs/acphost/pkg/proc
+87 github.com/gfx-labs/acphost/pkg/cgroup
+89 github.com/gfx-labs/acphost/pkg/proc
 88 github.com/gfx-labs/acphost/pkg/acphost
 89 github.com/gfx-labs/acphost/pkg/reexec
 90 github.com/gfx-labs/acphost/internal/children
