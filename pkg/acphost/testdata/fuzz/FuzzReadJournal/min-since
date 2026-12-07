@@ -1,0 +1,6 @@
+go test fuzz v1
+[]byte("{\"seq\":1,\"t\":1,\"from\":\"agent\",\"msg\":{}}\n")
+[]byte("")
+int64(-9223372036854775808)
+int64(0)
+bool(false)
