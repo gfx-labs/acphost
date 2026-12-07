@@ -4,8 +4,8 @@
 # (head 63d7bde), rounded down. Raise a floor when a package improves;
 # lower one only with a reason in the PR. See docs/notes/373-coverage-floor.md.
 # pkg/cgroup and pkg/proc were raised in #445 (after #435, #436, #437),
-# from master run 47789995546 (head bd4ab88) and later runs listed in
-# docs/notes/445-coverage-floors.md.
+# from runs 47789995546 (head bd4ab88), 47790703284 and 47790803212;
+# see docs/notes/445-coverage-floors.md.
 # acphosttest and acphost were lowered in #425: across the last 7 master
 # runs acphosttest measured 94.5 or, twice, 92.7 and acphost 90.0 to 91.0
 # on the same code, so the 93 and 90 floors failed a green master.

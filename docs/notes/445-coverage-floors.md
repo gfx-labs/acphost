@@ -19,12 +19,14 @@ measured value, rounded down.
 | 47788640715 | README 0.29.13 | 88.5 | 87.5 |
 | 47789294216 | #441 (b74a2b0) | 88.5 | 88.7 |
 | 47789995546 | #439 (bd4ab88) | 88.5 | 90.8 |
+| 47790703284 | #443 (58921ab, CI file only) | 88.5 | 90.8 |
+| 47790803212 | this PR (floor file only) | 88.5 | 90.8 |
 
-Only the last run has all three PRs. At writing it was the only master run
-at or after bd4ab88, so the "at least 3 runs" comparison is short. The
-other measurements of the same code are the `coverage` artifacts of this
-PR's own `ci` runs (the code is identical, only the floor file differs):
-PR_RUNS.
+The last three runs have all three test PRs; the code is the same in
+each (#443 and this PR change no Go file). Only two are master runs: no
+other master run existed at or after bd4ab88 when this was written, so
+the third is this PR's own `ci` run, whose coverage step measures the
+merge of the PR and master.
 
 `pkg/cgroup` did not move between runs. `pkg/proc` rose with each of
 #437 and #436; its earlier values are before those tests, so they are not
@@ -37,7 +39,8 @@ a measure of run-to-run variation.
 | pkg/cgroup | 86 | 87 | 88.5 | 1.5 |
 | pkg/proc | 86 | 89 | 90.8 | 1.8 |
 
-No floor was lowered. The strict check passes against run 47789995546.
+No floor was lowered. The strict check passes against runs 47789995546, 47790703284 and
+47790803212.
 Against runs 47782936591 to 47789294216 it reports `pkg/proc` under 89;
 those heads do not have #436 and #437, so that is expected.
 
