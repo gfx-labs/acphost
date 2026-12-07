@@ -49,12 +49,13 @@ type ListenInfo struct {
 }
 
 // ReadListen loads listen.json from dir. It reports false when the host
-// has no TCP listener, is not up yet, or has exited.
+// has no TCP listener, is not up yet, or has exited, or the file does
+// not parse. Then the ListenInfo is the zero value.
 func ReadListen(dir string) (ListenInfo, bool) {
 	var l ListenInfo
 	b, err := os.ReadFile(filepath.Join(dir, ListenFile))
 	if err != nil || json.Unmarshal(b, &l) != nil {
-		return l, false
+		return ListenInfo{}, false
 	}
 	return l, true
 }
