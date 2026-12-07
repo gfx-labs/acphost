@@ -30,7 +30,7 @@ func ReadJournal(path string, since int64) ([]Frame, int64, error) {
 		return nil, 0, err
 	}
 	defer func() { _ = s.Close() }()
-	var start int64
+	var start idxRec
 	if since != 0 {
 		if ix, err := ensureIndex(s, path); err == nil {
 			if since > 0 {
@@ -40,19 +40,28 @@ func ReadJournal(path string, since int64) ([]Frame, int64, error) {
 			}
 		}
 	}
-	read := func(from int64) ([]Frame, int64, error) {
-		var out []Frame
-		off, err := s.scanFramesAt(from, func(fr Frame, _ int64) {
+	// read scans from a record. A scan that does not begin at the frame
+	// the record names (an index that does not match this journal) is
+	// not trusted: the caller reads from the start instead.
+	read := func(from idxRec) (out []Frame, off int64, ok bool, err error) {
+		ok = true
+		first := from.off > 0
+		off, err = s.scanFramesAt(from.off, func(fr Frame, _ int64) {
+			if first {
+				first = false
+				ok = fr.Seq == from.seq
+			}
 			if since < 0 || fr.Seq > since {
 				out = append(out, fr)
 			}
 		})
-		return out, off, err
+		return out, off, ok && !first, err
 	}
-	out, off, err := read(start)
-	if err == nil && since < 0 && len(out) < int(-since) && start > 0 {
-		// Seqs with gaps: the index guessed too late. Read it all.
-		out, off, err = read(0)
+	out, off, ok, err := read(start)
+	if err == nil && start.off > 0 && (!ok || since < 0 && len(out) < int(-since)) {
+		// An index that does not match, or seqs with gaps so that it
+		// guessed too late. Read it all.
+		out, off, _, err = read(idxRec{})
 	}
 	if since < 0 && len(out) > int(-since) {
 		out = out[len(out)-int(-since):]
