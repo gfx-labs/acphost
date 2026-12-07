@@ -1,0 +1,99 @@
+name: fuzz
+
+# Fuzz targets only run their seeds in ci.yml. This runs each one for a
+# while on a schedule and keeps the corpus between runs (#409). Not a
+# required check: a red run means a new failing input, see
+# docs/notes/409-fuzz-schedule.md.
+on:
+  schedule:
+    - cron: '17 3 * * 1' # Mondays, 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: Time per target, a go test -fuzztime value
+        default: 2m
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubicloud-standard-2-ubuntu-2604
+    timeout-minutes: 120
+    env:
+      FUZZTIME: ${{ inputs.fuzztime || '2m' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          # The corpus cache below owns $GOCACHE/fuzz.
+          cache: false
+      - name: corpus cache path
+        id: corpus
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+      # restore and save are separate steps so a failing target still
+      # saves what the other runs found. The key is new each run; the
+      # restore takes the newest one with the prefix.
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: fuzz-${{ runner.os }}-
+      # Every Fuzz target of every package, so a target added later runs
+      # with no edit here. go test -fuzz takes one package and one target
+      # per run. A failing target is recorded and the loop goes on, so it
+      # does not hide the others; the step fails at the end.
+      - name: fuzz
+        run: |
+          mkdir -p fuzz-failures
+          fail=0
+          note() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          for pkg in $(go list ./...); do
+            # A build error here must fail the run, not look like a
+            # package with no targets.
+            if ! listed=$(go test -list 'Fuzz.*' "$pkg" 2>&1); then
+              fail=1
+              note "### FAIL $pkg: go test -list"
+              note '```'
+              echo "$listed" | tail -n 30 | tee -a "$GITHUB_STEP_SUMMARY"
+              note '```'
+              continue
+            fi
+            names=$(echo "$listed" | grep '^Fuzz' || true)
+            for name in $names; do
+              echo "::group::$pkg $name"
+              log="fuzz-failures/$(echo "$pkg" | tr / _)-$name.log"
+              rc=0
+              go test -run='^$' -fuzz="^$name\$" -fuzztime="$FUZZTIME" "$pkg" > "$log" 2>&1 || rc=$?
+              cat "$log"
+              echo "::endgroup::"
+              if [ "$rc" -eq 0 ]; then
+                rm "$log"
+                continue
+              fi
+              fail=1
+              input=$(sed -n 's/^ *Failing input written to //p' "$log" | head -1)
+              note "### FAIL $pkg $name"
+              note "input: \`${input:-none written}\`"
+              note '```'
+              grep -v '^fuzz: elapsed' "$log" | tail -n 30 | tee -a "$GITHUB_STEP_SUMMARY"
+              note '```'
+            done
+          done
+          # Inputs go has written into the tree, to commit as seeds.
+          git ls-files --others --exclude-standard -- '*/testdata/fuzz/*' ':!fuzz-failures' | while read -r f; do
+            cp --parents "$f" fuzz-failures/
+          done
+          exit "$fail"
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: fuzz-failures
+          path: fuzz-failures
+          if-no-files-found: ignore

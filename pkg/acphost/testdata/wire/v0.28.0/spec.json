@@ -1,0 +1,108 @@
+{
+  "protocol": 1,
+  "session": "s-compat",
+  "command": "/usr/bin/agent",
+  "args": [
+    "--acp",
+    "--verbose"
+  ],
+  "env": [
+    "HOME=/home/agent",
+    "LANG=C"
+  ],
+  "env_hash": "0123abcd",
+  "dir": "/work/compat",
+  "lease_ms": 30000,
+  "gcroot_dir": "/tmp/gcroots",
+  "method_prefix": "_compat/",
+  "gcroot_prefix": "compat-host-",
+  "sandbox": {
+    "backend": "bwrap",
+    "bwrap": "/usr/bin/bwrap",
+    "ro": [
+      {
+        "src": "/usr"
+      },
+      {
+        "src": "/etc/ssl",
+        "dst": "/etc/ssl",
+        "skip_missing": true
+      }
+    ],
+    "rw": [
+      {
+        "src": "/work/compat"
+      }
+    ],
+    "tmpfs": [
+      {
+        "src": "/tmp"
+      }
+    ],
+    "overlay": [
+      {
+        "dst": "/opt",
+        "layers": [
+          "/layers/a",
+          "/layers/b"
+        ],
+        "mode": "persist",
+        "upper": "/overlay/upper",
+        "work": "/overlay/work"
+      }
+    ],
+    "hide": [
+      "/home/other"
+    ],
+    "env_keep": [
+      "PATH",
+      "TERM"
+    ],
+    "network": "pasta",
+    "deny": [
+      "10.0.0.0/8"
+    ],
+    "pasta": "/usr/bin/pasta",
+    "dns": {
+      "forward": "9.9.9.9",
+      "host": "10.0.2.3"
+    },
+    "resolv_conf": "/run/compat/resolv.conf",
+    "extra_args": [
+      "--unshare-uts"
+    ]
+  },
+  "user": {
+    "uid": 1000,
+    "gid": 1000,
+    "map_uid": 200000,
+    "map_gid": 200000,
+    "map_count": 65536,
+    "groups": [
+      1000,
+      27
+    ]
+  },
+  "cgroup": {
+    "driver": "systemd",
+    "parent": "acphost.slice",
+    "cpu_max": "50000 100000",
+    "memory_max": "2G",
+    "memory_high": "1G",
+    "swap_max": "0",
+    "pids_max": 512
+  },
+  "join": {
+    "mnt": "/proc/42/ns/mnt",
+    "net": "/run/netns/compat"
+  },
+  "listen": "0.0.0.0:0",
+  "tls": {
+    "cert": "/etc/compat/host.pem",
+    "key": "/etc/compat/host.key",
+    "client_ca": "/etc/compat/ca.pem",
+    "allow": [
+      "controller.example"
+    ]
+  }
+}

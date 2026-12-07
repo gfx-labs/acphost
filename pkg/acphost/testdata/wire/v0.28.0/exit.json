@@ -1,0 +1,1 @@
+{"reason":"oom","exit_code":-1,"signal":"killed","oom_kill":true,"cgroup":{"memory_current":2147483648,"memory_peak":2147483648,"cpu_usage_usec":123456,"oom_kills":1,"memory_max_events":7}}
