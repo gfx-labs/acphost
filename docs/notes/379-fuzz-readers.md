@@ -48,8 +48,8 @@ current host wrote reads the same.
 - `parseInitEnv` wrote the ids it had parsed into the config before it
   found a bad one, and took any int as an id. `4294967296` is truncated
   to 0 by the syscall wrapper, so the helper would have run as root, and
-  `-1` means "keep" to `setresuid`. It now takes only 0..2^32-2 in
-  decimal digits (no sign) and sets the config only on success. The
+  `-1` means "keep" to `setresuid`. It now takes only 0..2^32-2
+  and sets the config only on success. The
   value comes from the host's own environment variable, written by
   `InitEnv`, so this is hardening.
 

@@ -91,11 +91,12 @@ func parseInitEnv(s string, u *UsernsConfig) bool {
 }
 
 func parseID(s string) (int, bool) {
-	n, err := strconv.ParseUint(s, 10, 32)
-	if err != nil || n == math.MaxUint32 {
+	// Atoi, not ParseUint and a cast: no integer conversion to flag.
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 || n >= math.MaxUint32 {
 		return 0, false
 	}
-	return int(n), true
+	return n, true
 }
 
 // usernsChild runs in the re-exec'd host binary, already in the new user
