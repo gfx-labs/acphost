@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.10](https://github.com/gfx-labs/acphost/compare/v0.29.9...v0.29.10) (2026-12-07)
+
+
+### Bug fixes
+
+* **userns:** walk subid blocks lazily instead of listing them ([#382](https://github.com/gfx-labs/acphost/issues/382)) ([#387](https://github.com/gfx-labs/acphost/issues/387)) ([ba80ed3](https://github.com/gfx-labs/acphost/commit/ba80ed3301c7534665b9a8441d1a71b3ba6ab237))
+
 ## [0.29.9](https://github.com/gfx-labs/acphost/compare/v0.29.8...v0.29.9) (2026-12-04)
 
 
