@@ -48,8 +48,7 @@ func eventsValue(path, key string) int64 {
 	}
 	for line := range strings.SplitSeq(string(b), "\n") {
 		if v, ok := strings.CutPrefix(line, key+" "); ok {
-			n, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-			return n
+			return parseCount(v)
 		}
 	}
 	return 0
@@ -104,6 +103,17 @@ func singleValue(path string) int64 {
 	if err != nil {
 		return 0
 	}
-	n, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	return parseCount(string(b))
+}
+
+// parseCount reads a kernel counter. Anything that is not a non-negative
+// int64 ("max", a negative number, an overflow, junk) is 0: ParseInt
+// returns MaxInt64 on overflow and accepts a minus sign, and the Stats
+// fields are never negative.
+func parseCount(s string) int64 {
+	n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
 	return n
 }
