@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.11](https://github.com/gfx-labs/acphost/compare/v0.29.10...v0.29.11) (2026-12-07)
+
+
+### Bug fixes
+
+* **host:** copy a shared journal line before appending a newline in writeLoop ([#407](https://github.com/gfx-labs/acphost/issues/407)) ([63d7bde](https://github.com/gfx-labs/acphost/commit/63d7bde71a3d0cd4bd359325b446295f78cd0ed6))
+
 ## [0.29.10](https://github.com/gfx-labs/acphost/compare/v0.29.9...v0.29.10) (2026-12-07)
 
 
