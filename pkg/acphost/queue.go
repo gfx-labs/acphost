@@ -134,7 +134,13 @@ func (h *Host) writeLoop(c *controllerConn) {
 				return
 			}
 		}
-		_, err := w.Write(append(it.line, '\n'))
+		// Not append(it.line, '\n'): a line held for several controllers
+		// (an agent request in agentReqs) has spare capacity, and each
+		// writer would store the newline into the same array.
+		_, err := w.Write(it.line)
+		if err == nil {
+			err = w.WriteByte('\n')
+		}
 		if err == nil && !more {
 			err = w.Flush()
 		}
