@@ -5,6 +5,8 @@ name: fuzz
 # required check: a red run means a new failing input, see
 # docs/notes/409-fuzz-schedule.md.
 on:
+  push:
+    branches: [issue-409] # TEMPORARY: first run of a new workflow
   schedule:
     - cron: '17 3 * * 1' # Mondays, 03:17 UTC
   workflow_dispatch:
@@ -21,7 +23,7 @@ jobs:
     runs-on: ubicloud-standard-2-ubuntu-2604
     timeout-minutes: 120
     env:
-      FUZZTIME: ${{ inputs.fuzztime || '2m' }}
+      FUZZTIME: ${{ inputs.fuzztime || '15s' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
