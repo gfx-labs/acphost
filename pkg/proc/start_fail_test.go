@@ -69,7 +69,7 @@ func TestStartCommandNotFound(t *testing.T) {
 }
 
 func TestStartBadWorkingDir(t *testing.T) {
-	p, err := proc.Start(context.Background(), proc.Spec{Command: "true", Dir: filepath.Join(t.TempDir(), "gone")})
+	p, err := proc.Start(context.Background(), proc.Spec{Command: "sh", Args: []string{"-c", "exit 0"}, Dir: filepath.Join(t.TempDir(), "gone")})
 	require.Error(t, err)
 	assert.Nil(t, p)
 }
@@ -79,7 +79,7 @@ func TestStartCgroupFailures(t *testing.T) {
 		parent := t.TempDir()
 		for _, name := range []string{"", ".", "..", "a/b"} {
 			p, err := proc.Start(context.Background(), proc.Spec{
-				Command: "true", Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent}, Name: name,
+				Command: "sh", Args: []string{"-c", "exit 0"}, Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent}, Name: name,
 			})
 			var pe *xerr.PermanentError
 			require.ErrorAs(t, err, &pe, "name %q", name)
@@ -92,7 +92,7 @@ func TestStartCgroupFailures(t *testing.T) {
 
 	t.Run("missing parent dir", func(t *testing.T) {
 		p, err := proc.Start(context.Background(), proc.Spec{
-			Command: "true", Dir: t.TempDir(),
+			Command: "sh", Args: []string{"-c", "exit 0"}, Dir: t.TempDir(),
 			Cgroup: &cgroup.Cgroup{Parent: filepath.Join(t.TempDir(), "no", "such")}, Name: "s",
 		})
 		require.Error(t, err)
@@ -106,7 +106,7 @@ func TestStartCgroupFailures(t *testing.T) {
 		parent := t.TempDir()
 		require.NoError(t, os.MkdirAll(filepath.Join(parent, "s", "pids.max"), 0o755))
 		p, err := proc.Start(context.Background(), proc.Spec{
-			Command: "true", Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent, PidsMax: 8}, Name: "s",
+			Command: "sh", Args: []string{"-c", "exit 0"}, Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent, PidsMax: 8}, Name: "s",
 		})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "pids.max")
@@ -120,7 +120,7 @@ func TestStartCgroupFailures(t *testing.T) {
 		_, err := os.Stat(filepath.Join(parent, "cgroup.controllers"))
 		require.True(t, os.IsNotExist(err))
 		p, err := proc.Start(context.Background(), proc.Spec{
-			Command: "true", Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent}, Name: "s",
+			Command: "sh", Args: []string{"-c", "exit 0"}, Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent}, Name: "s",
 		})
 		require.Error(t, err)
 		assert.Nil(t, p)
@@ -130,7 +130,7 @@ func TestStartCgroupFailures(t *testing.T) {
 }
 
 func TestCgroupDirEmptyWithoutCgroup(t *testing.T) {
-	p, err := proc.Start(context.Background(), proc.Spec{Command: "true", Dir: t.TempDir()})
+	p, err := proc.Start(context.Background(), proc.Spec{Command: "sh", Args: []string{"-c", "exit 0"}, Dir: t.TempDir()})
 	require.NoError(t, err)
 	_, err = p.Wait()
 	require.NoError(t, err)
@@ -141,7 +141,7 @@ func TestCgroupDirEmptyWithoutCgroup(t *testing.T) {
 func TestCgroupDirIsSessionDir(t *testing.T) {
 	parent := needCgroup(t)
 	p, err := proc.Start(context.Background(), proc.Spec{
-		Command: "true", Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent, PidsMax: 64}, Name: "dir",
+		Command: "sh", Args: []string{"-c", "exit 0"}, Dir: t.TempDir(), Cgroup: &cgroup.Cgroup{Parent: parent, PidsMax: 64}, Name: "dir",
 	})
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(parent, "dir"), p.CgroupDir())

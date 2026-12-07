@@ -21,5 +21,5 @@ stays untested here.
 - `CgroupDir`: empty without `Spec.Cgroup`; with a delegated cgroup it
   is `<parent>/<name>` (skipped, with the reason, when none is writable).
 
-Only `cat` and `true`, which the `minimal-path` CI job has. No root,
+Only `cat` and `sh`: `true` is a shell builtin, so the `minimal-path` job's symlink for it dangles. No root,
 namespaces or systemd needed.
