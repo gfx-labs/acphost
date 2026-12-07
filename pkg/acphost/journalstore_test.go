@@ -309,3 +309,35 @@ func BenchmarkJournalTail(b *testing.B) {
 		})
 	}
 }
+
+// An index whose last record points into the middle of a line (a journal
+// replaced under it) is dropped and rebuilt: the tail and since reads
+// match a scan, and the file is rewritten.
+func TestIndexOffsetMidLine(t *testing.T) {
+	dir := t.TempDir()
+	p := writeJournal(t, dir, 50, 0)
+	all, _, err := ReadJournal(p, 0)
+	require.NoError(t, err)
+	require.Len(t, all, 50)
+	body, err := os.ReadFile(p)
+	require.NoError(t, err)
+	mid := int64(strings.Index(string(body), `{"seq":30,`)) + 5
+	require.NoError(t, os.WriteFile(idxPath(p), appendIdx(appendIdx(nil, idxRec{1, 0}), idxRec{20, mid}), 0o600))
+
+	got, _, err := ReadJournal(p, 25)
+	require.NoError(t, err)
+	assert.Equal(t, all[25:], got)
+	got, _, err = ReadJournal(p, -3)
+	require.NoError(t, err)
+	assert.Equal(t, all[47:], got)
+
+	s, err := openSource(p)
+	require.NoError(t, err)
+	defer func() { _ = s.Close() }()
+	recs, ok, err := readIndex(idxPath(p), s.size)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, int64(50), recs[len(recs)-1].seq)
+	seq, _ := JournalTail(dir)
+	assert.Equal(t, int64(50), seq)
+}

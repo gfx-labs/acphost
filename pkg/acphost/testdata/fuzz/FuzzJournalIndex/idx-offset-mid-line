@@ -1,0 +1,6 @@
+go test fuzz v1
+[]byte("{\"seq\":1,\"t\":1001,\"from\":\"agent\",\"msg\":{\"method\":\"session/update\"}}\n{\"seq\":2,\"t\":1002,\"from\":\"agent\",\"msg\":{\"method\":\"session/update\"}}\n{\"seq\":3,\"t\":1003,\"from\":\"agent\",\"msg\":{\"method\":\"session/update\"}}\n{\"seq\":4,\"t\":1004,\"from\":\"agent\",\"msg\":{\"method\":\"session/update\"}}\n{\"seq\":5,\"t\":1005,\"from\":\"agent\",\"msg\":{\"method\":\"session/update\"}}\n")
+[]byte("\x01\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+int(-1)
+int64(3)
+bool(false)
