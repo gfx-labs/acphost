@@ -149,7 +149,9 @@ func checkValues(c Cgroup) error {
 }
 
 func validCPUMax(s string) bool {
-	f := strings.Fields(s)
+	// ASCII white space only, as the kernel's sscanf: strings.Fields
+	// also splits at U+00A0 and U+0085, which cpu.max refuses (#420).
+	f := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r >= '\t' && r <= '\r' })
 	if len(f) != 2 {
 		return false
 	}
