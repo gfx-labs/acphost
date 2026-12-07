@@ -16,12 +16,12 @@ jobs:
     steps:
       # An App token, not GITHUB_TOKEN: a PR opened with GITHUB_TOKEN gets
       # no CI runs, so the required checks never report on the release PR.
-      - uses: actions/create-github-app-token@v2
+      - uses: actions/create-github-app-token@v3
         id: app
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_KEY }}
-      - uses: googleapis/release-please-action@v4
+      - uses: googleapis/release-please-action@v5
         id: rp
         with:
           token: ${{ steps.app.outputs.token }}
@@ -29,7 +29,7 @@ jobs:
           manifest-file: .release-please-manifest.json
       # Hand-written release notes live in docs/notes/<issue>-release-vX.Y.Z.md
       # (#94). Append a link to the matching note, if any, to the release.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: steps.rp.outputs.release_created
         with:
           # The README step pushes a branch; GITHUB_TOKEN is read-only here.
@@ -49,7 +49,7 @@ jobs:
       # the "vX.Y.Z (" entry and moves the Protocol line, and the PR
       # goes through the App token so CI runs on it. The title is
       # chore: a docs: commit would make the next release (note 341).
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         if: steps.rp.outputs.release_created
         with:
           go-version-file: go.mod
