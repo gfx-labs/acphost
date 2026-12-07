@@ -54,6 +54,9 @@ jobs:
             # package with no targets.
             if ! listed=$(go test -list 'Fuzz.*' "$pkg" 2>&1); then
               fail=1
+              # The log scripts/report-fuzz-failures.sh turns into an
+              # issue "fuzz: <pkg> build" (#427).
+              echo "$listed" > "fuzz-failures/$(echo "$pkg" | tr / _)-build.log"
               note "### FAIL $pkg: go test -list"
               note '```'
               echo "$listed" | tail -n 30 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -97,3 +100,31 @@ jobs:
           name: fuzz-failures
           path: fuzz-failures
           if-no-files-found: ignore
+
+  # A failing target becomes an issue the planner reads (#427). A job of
+  # its own so only it can write issues; the fuzz job keeps contents: read.
+  # always() because a needed job that failed skips this one otherwise.
+  report:
+    needs: fuzz
+    if: ${{ always() && needs.fuzz.result == 'failure' }}
+    runs-on: ubicloud-standard-2-ubuntu-2604
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      # The fuzz job uploads this only when it failed, and not when it
+      # failed before the loop: no artifact then means nothing to report.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: fuzz-failures
+          path: fuzz-failures
+      - name: open or update issues
+        run: |
+          mkdir -p fuzz-failures
+          scripts/report-fuzz-failures.sh fuzz-failures
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
