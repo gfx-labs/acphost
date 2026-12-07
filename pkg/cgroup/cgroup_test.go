@@ -170,3 +170,38 @@ func isPermanent(err error) bool {
 	var pe *xerr.PermanentError
 	return errors.As(err, &pe)
 }
+
+func TestMkdirCgroup(t *testing.T) {
+	t.Run("creates", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "leaf")
+		require.NoError(t, mkdirCgroup(dir))
+		st, err := os.Stat(dir)
+		require.NoError(t, err)
+		assert.True(t, st.IsDir())
+	})
+	t.Run("existing dir is not an error", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, mkdirCgroup(dir))
+		require.NoError(t, mkdirCgroup(dir), "a second call")
+	})
+	t.Run("missing parent", func(t *testing.T) {
+		err := mkdirCgroup(filepath.Join(t.TempDir(), "a", "b"))
+		require.Error(t, err)
+		var pe *xerr.PermanentError
+		assert.False(t, errors.As(err, &pe), "a missing parent may appear later: %v", err)
+		assert.ErrorIs(t, err, os.ErrNotExist)
+	})
+	t.Run("unwritable parent", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignores directory permissions")
+		}
+		parent := t.TempDir()
+		require.NoError(t, os.Chmod(parent, 0o500))
+		t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+		err := mkdirCgroup(filepath.Join(parent, "leaf"))
+		require.Error(t, err)
+		var pe *xerr.PermanentError
+		assert.True(t, errors.As(err, &pe), "retrying will not make it writable: %v", err)
+		assert.ErrorIs(t, err, os.ErrPermission)
+	})
+}
