@@ -3,7 +3,8 @@
 # Set 1 to 2 points under the value measured in master run 47714742410
 # (head dbb43e2), rounded down. Raise a floor when a package improves;
 # lower one only with a reason in the PR. See docs/notes/373-coverage-floor.md.
-78 github.com/gfx-labs/acphost/pkg/acphosttest
+# pkg/acphosttest: measured 94.5% locally in #398 (no CI artifact yet).
+92 github.com/gfx-labs/acphost/pkg/acphosttest
 86 github.com/gfx-labs/acphost/cmd/acphost
 86 github.com/gfx-labs/acphost/pkg/cgroup
 86 github.com/gfx-labs/acphost/pkg/proc
