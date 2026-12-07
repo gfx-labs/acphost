@@ -3,8 +3,10 @@ package userns
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -135,5 +137,47 @@ func TestAllocSubIDsAcrossProcesses(t *testing.T) {
 	}
 	if b.UID != child {
 		t.Fatalf("got %d, want dead holder's %d", b.UID, child)
+	}
+}
+
+// A subid line with a huge count must not make AllocSubIDs build a list
+// of every block (#382): it took memory in proportion to Count/size.
+func TestAllocSubIDsHugeRange(t *testing.T) {
+	dir := t.TempDir()
+	huge := []Range{{0, math.MaxInt}}
+	a, err := AllocSubIDs(dir, huge, huge, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Release() }()
+	b, err := AllocSubIDs(dir, huge, huge, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = b.Release() }()
+	if a.UID != 0 || b.UID != 1 {
+		t.Fatalf("blocks %d and %d, want 0 and 1", a.UID, b.UID)
+	}
+}
+
+func TestBlocks(t *testing.T) {
+	var got []int
+	for s := range blocks([]Range{{100, 5}, {200, 1}, {300, 4}, {math.MaxInt - 1, 5}}, 2) {
+		got = append(got, s)
+	}
+	if want := []int{100, 102, 300, 302}; !slices.Equal(got, want) {
+		t.Errorf("blocks: got %v, want %v (a short range and an overflowing one give none)", got, want)
+	}
+	if n := blockCount([]Range{{100, 5}, {200, 1}, {300, 4}, {math.MaxInt - 1, 5}}, 2); n != 4 {
+		t.Errorf("blockCount: got %d, want 4", n)
+	}
+	if n := blockCount([]Range{{0, math.MaxInt}, {0, math.MaxInt}}, 1); n != math.MaxInt {
+		t.Errorf("blockCount of huge ranges: got %d, want MaxInt", n)
+	}
+	// Stopping early stops the walk.
+	for s := range blocks([]Range{{0, math.MaxInt}}, 1) {
+		if s == 3 {
+			break
+		}
 	}
 }

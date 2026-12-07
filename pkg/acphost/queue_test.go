@@ -190,3 +190,45 @@ func socketPair(t *testing.T) (net.Conn, net.Conn) {
 	t.Cleanup(func() { _ = a.Close(); _ = b.Close() })
 	return b, a
 }
+
+func TestJournalOffset(t *testing.T) {
+	dir := t.TempDir()
+	path := writeJournal(t, dir, 4, 0)
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	// ends[i] is the offset just after frame i+1.
+	var ends []int64
+	for i, c := range b {
+		if c == '\n' {
+			ends = append(ends, int64(i+1))
+		}
+	}
+	require.Len(t, ends, 4)
+
+	assert.Equal(t, int64(0), journalOffset(path, 0), "seq 0")
+	assert.Equal(t, int64(0), journalOffset(path, -3), "negative seq")
+	assert.Equal(t, int64(0), journalOffset(filepath.Join(dir, "none.ndjson"), 2), "missing file")
+	assert.Equal(t, ends[0], journalOffset(path, 1))
+	assert.Equal(t, ends[2], journalOffset(path, 3))
+	assert.Equal(t, ends[3], journalOffset(path, 4))
+	assert.Equal(t, ends[3], journalOffset(path, 99), "past the last frame")
+
+	// Seqs with gaps: a seq not in the file gives the end of the last
+	// frame at or below it. A seq below the first frame gives 0.
+	gap := filepath.Join(dir, "gap.ndjson")
+	l1 := `{"seq":2,"t":1,"from":"agent","msg":{}}` + "\n"
+	l2 := `{"seq":5,"t":2,"from":"agent","msg":{}}` + "\n"
+	l3 := `{"seq":9,"t":3,"from":"agent","msg":{}}` + "\n"
+	require.NoError(t, os.WriteFile(gap, []byte(l1+l2+l3), 0o600))
+	assert.Equal(t, int64(0), journalOffset(gap, 1))
+	assert.Equal(t, int64(len(l1)), journalOffset(gap, 4))
+	assert.Equal(t, int64(len(l1)+len(l2)), journalOffset(gap, 8))
+}
+
+// A half-written last line is not a frame, so it does not move the offset.
+func TestJournalOffsetPartialLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), JournalFile)
+	l1 := `{"seq":1,"t":1,"from":"agent","msg":{}}` + "\n"
+	require.NoError(t, os.WriteFile(path, []byte(l1+`{"seq":2,"t":2,"fr`), 0o600))
+	assert.Equal(t, int64(len(l1)), journalOffset(path, 2))
+}

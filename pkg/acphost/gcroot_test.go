@@ -3,6 +3,7 @@ package acphost
 import (
 	"log/slog"
 	"os"
+	"os/user"
 	"path/filepath"
 	"testing"
 )
@@ -40,4 +41,30 @@ func TestRegisterGCRoot(t *testing.T) {
 	if _, err := os.Lstat(link); !os.IsNotExist(err) {
 		t.Fatalf("link created for non-store path: %v", err)
 	}
+}
+
+func TestGCRootDir(t *testing.T) {
+	const base = "/nix/var/nix/gcroots/per-user"
+	t.Run("spec wins", func(t *testing.T) {
+		t.Setenv("USER", "someone")
+		if got := gcRootDir(Spec{GCRootDir: "/custom"}); got != "/custom" {
+			t.Errorf("got %q, want /custom", got)
+		}
+	})
+	t.Run("USER", func(t *testing.T) {
+		t.Setenv("USER", "alice")
+		if got, want := gcRootDir(Spec{}), filepath.Join(base, "alice"); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+	t.Run("current user when USER is empty", func(t *testing.T) {
+		u, err := user.Current()
+		if err != nil {
+			t.Skipf("no current user: %v", err)
+		}
+		t.Setenv("USER", "")
+		if got, want := gcRootDir(Spec{}), filepath.Join(base, u.Username); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
 }
