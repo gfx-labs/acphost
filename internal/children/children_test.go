@@ -1,6 +1,7 @@
 package children
 
 import (
+	"bytes"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -19,6 +20,17 @@ func gone(pid int) bool {
 	return os.IsNotExist(err)
 }
 
+// output runs cmd through Run, as the library does, and returns its
+// stdout. The reaper leaves tracked pids to their Cmd; a bare
+// cmd.Output() is untracked, so a running reaper can collect the child
+// before Wait and Wait fails with "waitid: no child processes".
+func output(cmd *exec.Cmd) ([]byte, error) {
+	var buf bytes.Buffer
+	cmd.Stdout = &buf
+	err := Run(cmd)
+	return buf.Bytes(), err
+}
+
 // Reap leaves a child that Start started for its Cmd, and reaps one
 // that nothing waits for.
 func TestReap(t *testing.T) {
@@ -29,7 +41,7 @@ func TestReap(t *testing.T) {
 
 	// An orphan: the subshell exits at once, and the sleep reparents to us.
 	orphan := exec.Command("sh", "-c", "(sleep 0.1 & echo $!) ")
-	out, err := orphan.Output()
+	out, err := output(orphan)
 	require.NoError(t, err)
 	opid, err := strconv.Atoi(strings.TrimSpace(string(out)))
 	require.NoError(t, err)
@@ -152,7 +164,7 @@ func TestStartReaper(t *testing.T) {
 	})
 
 	orphan := exec.Command("sh", "-c", "(sleep 0.1 & echo $!) ")
-	out, err := orphan.Output()
+	out, err := output(orphan)
 	require.NoError(t, err)
 	opid, err := strconv.Atoi(strings.TrimSpace(string(out)))
 	require.NoError(t, err)
