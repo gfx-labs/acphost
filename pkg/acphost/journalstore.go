@@ -235,16 +235,45 @@ type journalIndex struct {
 	lastT   int64
 }
 
-// seekSeq returns the offset to scan from to see every frame with seq >= seq.
-func (ix *journalIndex) seekSeq(seq int64) int64 {
-	var off int64
+// seekSeq returns the record to scan from to see every frame with
+// seq >= seq: the zero record (the start of the journal) if none is.
+func (ix *journalIndex) seekSeq(seq int64) idxRec {
+	var rec idxRec
 	for _, r := range ix.recs {
 		if r.seq > seq {
 			break
 		}
-		off = r.off
+		rec = r
 	}
-	return off
+	return rec
+}
+
+// extendIndex scans the journal from the last of recs and adds a record
+// for each IndexEvery frames. good is false if the first frame there does
+// not have the seq of that record. lastStart is the offset of the last
+// frame, -1 if none.
+func extendIndex(s *journalSource, recs []idxRec) (ix *journalIndex, lastStart int64, good bool, err error) {
+	ix = &journalIndex{recs: recs}
+	var from int64
+	if n := len(recs); n > 0 {
+		from = recs[n-1].off
+	}
+	lastStart, good = -1, true
+	first := len(recs) > 0
+	_, err = s.scanFramesAt(from, func(fr Frame, start int64) {
+		if first {
+			first = false
+			good = fr.Seq == recs[len(recs)-1].seq
+		}
+		if n := len(ix.recs); n == 0 || fr.Seq-ix.recs[n-1].seq >= IndexEvery {
+			ix.recs = append(ix.recs, idxRec{fr.Seq, start})
+		}
+		if fr.Seq > ix.lastSeq {
+			ix.lastSeq, ix.lastT, lastStart = fr.Seq, fr.T, start
+		}
+	})
+	// A last record past the last whole line has no frame to match.
+	return ix, lastStart, good && !first, err
 }
 
 // ensureIndex loads the index, extends it over frames past its last
@@ -256,24 +285,18 @@ func ensureIndex(s *journalSource, jpath string) (*journalIndex, error) {
 	if err != nil {
 		recs, ok = nil, false
 	}
-	known := len(recs)
-	ix := &journalIndex{recs: recs}
-	var from int64
-	if n := len(recs); n > 0 {
-		from = recs[n-1].off
+	ix, lastStart, good, err := extendIndex(s, recs)
+	if err == nil && !good {
+		// The last record is not at a frame of its own seq (an index of
+		// another journal, or an offset in the middle of a line): trust
+		// none of it and scan from the start.
+		recs, ok = nil, false
+		ix, lastStart, _, err = extendIndex(s, nil)
 	}
-	var lastStart int64 = -1
-	_, err = s.scanFramesAt(from, func(fr Frame, start int64) {
-		if n := len(ix.recs); n == 0 || fr.Seq-ix.recs[n-1].seq >= IndexEvery {
-			ix.recs = append(ix.recs, idxRec{fr.Seq, start})
-		}
-		if fr.Seq > ix.lastSeq {
-			ix.lastSeq, ix.lastT, lastStart = fr.Seq, fr.T, start
-		}
-	})
 	if err != nil {
 		return nil, err
 	}
+	known := len(recs)
 	if n := len(ix.recs); lastStart >= 0 && ix.recs[n-1].seq < ix.lastSeq {
 		ix.recs = append(ix.recs, idxRec{ix.lastSeq, lastStart})
 	}
