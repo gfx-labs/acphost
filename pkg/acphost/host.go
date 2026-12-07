@@ -28,6 +28,32 @@ import (
 // maxFrame bounds one NDJSON frame; agents can send large tool output.
 const maxFrame = 64 << 20
 
+// maxHelloLine bounds the hello line. The socket is open to any local
+// process, and the line is read into memory before it is parsed. A real
+// hello is a few dozen bytes.
+const maxHelloLine = 64 << 10
+
+// errLineTooLong is returned by readLine for a line past its limit.
+var errLineTooLong = errors.New("line too long")
+
+// readLine reads up to and including the next '\n' from rd, and fails
+// with errLineTooLong once the line passes limit bytes without one.
+// bufio's ReadBytes has no limit, so a peer that never sends a newline
+// grows memory until its read deadline.
+func readLine(rd *bufio.Reader, limit int) ([]byte, error) {
+	var line []byte
+	for {
+		chunk, err := rd.ReadSlice('\n')
+		line = append(line, chunk...)
+		if len(line) > limit {
+			return nil, errLineTooLong
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return line, err
+		}
+	}
+}
+
 // frame is the minimal view of a JSON-RPC message the host needs.
 type frame struct {
 	ID     json.RawMessage `json:"id,omitempty"`
@@ -777,8 +803,11 @@ func (h *Host) serveConn(nc net.Conn) {
 	}
 	rd := bufio.NewReaderSize(nc, 1<<20)
 	_ = nc.SetReadDeadline(time.Now().Add(10 * time.Second))
-	helloLine, err := rd.ReadBytes('\n')
+	helloLine, err := readLine(rd, maxHelloLine)
 	if err != nil {
+		if errors.Is(err, errLineTooLong) {
+			h.log.Warn("bad hello", "err", err)
+		}
 		return
 	}
 	_ = nc.SetReadDeadline(time.Time{})
@@ -998,22 +1027,27 @@ func ConnectTCP(ctx context.Context, addr string, opts ...ConnectOption) (net.Co
 // hello sends the hello line on nc and reads the welcome. It closes nc on
 // failure. readErr maps an error reading the welcome.
 func hello(nc net.Conn, o connectOptions, readErr func(error) error) (net.Conn, *bufio.Reader, Welcome, error) {
-	var w Welcome
+	// An error returns the zero Welcome: a half-decoded one would look
+	// like a host that answered.
 	fail := func(err error) (net.Conn, *bufio.Reader, Welcome, error) {
 		_ = nc.Close()
-		return nil, nil, w, err
+		return nil, nil, Welcome{}, err
 	}
 	hb, _ := json.Marshal(Hello{Protocol: Protocol})
-	if _, err := nc.Write(append(hb, '\n')); err != nil {
+	_ = nc.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	_, err := nc.Write(append(hb, '\n'))
+	_ = nc.SetWriteDeadline(time.Time{})
+	if err != nil {
 		return fail(err)
 	}
 	_ = nc.SetReadDeadline(time.Now().Add(10 * time.Second))
 	rd := bufio.NewReaderSize(nc, 1<<20)
-	line, err := rd.ReadBytes('\n')
+	line, err := readLine(rd, maxFrame)
 	if err != nil {
 		return fail(readErr(fmt.Errorf("host welcome: %w", err)))
 	}
 	_ = nc.SetReadDeadline(time.Time{})
+	var w Welcome
 	if err := json.Unmarshal(line, &w); err != nil {
 		return fail(fmt.Errorf("host welcome: %w", err))
 	}
