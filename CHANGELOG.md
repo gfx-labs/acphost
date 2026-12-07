@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.12](https://github.com/gfx-labs/acphost/compare/v0.29.11...v0.29.12) (2026-12-07)
+
+
+### Bug fixes
+
+* **cgroup:** split cpu.max at ASCII white space and fuzz Check ([#420](https://github.com/gfx-labs/acphost/issues/420)) ([f7a1a5c](https://github.com/gfx-labs/acphost/commit/f7a1a5cfa55a6a18825f02637d2c30c32eff1e7e))
+
 ## [0.29.11](https://github.com/gfx-labs/acphost/compare/v0.29.10...v0.29.11) (2026-12-07)
 
 
