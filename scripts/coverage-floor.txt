@@ -6,16 +6,16 @@
 # pkg/cgroup and pkg/proc were raised in #445 (after #435, #436, #437),
 # from runs 47789995546 (head bd4ab88), 47790703284 and 47790803212;
 # see docs/notes/445-coverage-floors.md.
-# pkg/userns was raised in #456 (after #452), from master runs 47896097979
-# (head 7be5de1), 47897360281 and 47898509322 (head 2718907), all at 96.8;
-# see docs/notes/456-coverage-floors.md.
+# pkg/userns and pkg/proc were raised in #456 (after #452 and #454), from
+# runs 47897360281, 47898509322 (head 2718907) and 47909483369: userns
+# 96.8 and proc 91.0 in all three; see docs/notes/456-coverage-floors.md.
 # acphosttest and acphost were lowered in #425: across the last 7 master
 # runs acphosttest measured 94.5 or, twice, 92.7 and acphost 90.0 to 91.0
 # on the same code, so the 93 and 90 floors failed a green master.
 91 github.com/gfx-labs/acphost/pkg/acphosttest
 87 github.com/gfx-labs/acphost/cmd/acphost
 87 github.com/gfx-labs/acphost/pkg/cgroup
-89 github.com/gfx-labs/acphost/pkg/proc
+90 github.com/gfx-labs/acphost/pkg/proc
 88 github.com/gfx-labs/acphost/pkg/acphost
 89 github.com/gfx-labs/acphost/pkg/reexec
 90 github.com/gfx-labs/acphost/internal/children
