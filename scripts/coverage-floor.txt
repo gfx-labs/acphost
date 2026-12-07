@@ -4,7 +4,7 @@
 # (head dbb43e2), rounded down. Raise a floor when a package improves;
 # lower one only with a reason in the PR. See docs/notes/373-coverage-floor.md.
 78 github.com/gfx-labs/acphost/pkg/acphosttest
-81 github.com/gfx-labs/acphost/cmd/acphost
+86 github.com/gfx-labs/acphost/cmd/acphost
 85 github.com/gfx-labs/acphost/pkg/cgroup
 86 github.com/gfx-labs/acphost/pkg/proc
 87 github.com/gfx-labs/acphost/pkg/acphost
