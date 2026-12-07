@@ -5,7 +5,8 @@
 `go test` runs a fuzz target's seeds and the files in `testdata/fuzz/<Name>/`
 only. `.github/workflows/fuzz.yml` fuzzes every target for real, weekly
 (Mondays 03:17 UTC) and on `workflow_dispatch` (input `fuzztime`, default
-`2m`). The schedule only runs from the default branch.
+`3m`, sized in `442-fuzz-full-run.md`). The schedule only runs from the
+default branch.
 
 ## How it works
 

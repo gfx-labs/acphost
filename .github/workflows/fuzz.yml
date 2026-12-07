@@ -11,7 +11,7 @@ on:
     inputs:
       fuzztime:
         description: Time per target, a go test -fuzztime value
-        default: 2m
+        default: 3m
 
 permissions:
   contents: read
@@ -21,7 +21,10 @@ jobs:
     runs-on: ubicloud-standard-2-ubuntu-2604
     timeout-minutes: 120
     env:
-      FUZZTIME: ${{ inputs.fuzztime || '2m' }}
+      # Sized in docs/notes/442-fuzz-full-run.md: 95s + targets x
+      # (FUZZTIME + 3s) stays under 90 of the 120 minutes. Change both
+      # defaults together.
+      FUZZTIME: ${{ inputs.fuzztime || '3m' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
