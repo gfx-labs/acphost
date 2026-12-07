@@ -141,8 +141,9 @@ jobs:
           exit "${rc:-0}"
       # Coverage (#357): each test step above writes cover-<step>.out with
       # -coverpkg=./..., so a package is measured by every test that
-      # reaches it, not only its own. Merge them and report. Never a
-      # gate: the step cannot fail the job.
+      # reaches it, not only its own. Merge them and report. This step is
+      # never a gate: it cannot fail the job. The floor is the
+      # "coverage floor" step at the end (#425).
       - name: coverage report
         if: success() || failure()
         continue-on-error: true
@@ -156,11 +157,6 @@ jobs:
             cat coverage-packages.txt
             tail -1 coverage-func.txt
             echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          # Floor per package (#373). Warn only: no --strict.
-          {
-            echo '### Coverage floor'
-            scripts/coverage-floor.sh coverage-packages.txt scripts/coverage-floor.txt
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: success() || failure()
@@ -187,6 +183,28 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0
+      # Floor per package (#373, #425). Last, so a failure here does not
+      # skip lint, and only after every test step passed: a package
+      # missing from the report because a step failed is not a drop. The
+      # coverage artifact is uploaded above, so it exists when this fails.
+      # --strict on pull requests only; on master it warns and cannot fail
+      # the job.
+      - name: coverage floor
+        if: success()
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        run: |
+          strict=
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then strict=--strict; fi
+          # No pipe into tee: this shell has no pipefail, so the script's
+          # exit code would be lost.
+          rc=0
+          scripts/coverage-floor.sh $strict coverage-packages.txt scripts/coverage-floor.txt > coverage-floor.md || rc=$?
+          {
+            echo '### Coverage floor'
+            cat coverage-floor.md
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat coverage-floor.md
+          exit "$rc"
 
   # go test ./... must give the same verdict on a host without the
   # isolation binaries (#281, #284): each test passes or skips. The

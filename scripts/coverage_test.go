@@ -168,3 +168,43 @@ func TestCoverageFloorFile(t *testing.T) {
 		t.Fatalf("got %v: %s", err, res)
 	}
 }
+
+// The coverage floor gates pull requests only (#425). Both facts live in
+// the workflow, so pin them there: the floor step passes --strict only
+// when the event is a pull request, runs after the tests passed, and can
+// fail the job only on a pull request.
+func TestCoverageFloorWorkflowWiring(t *testing.T) {
+	b, err := os.ReadFile("../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, step, ok := strings.Cut(string(b), "      - name: coverage floor\n")
+	if !ok {
+		t.Fatal("no 'coverage floor' step in ci.yml")
+	}
+	// The step ends at the next list item or the next job.
+	if i := strings.Index(step, "\n      - "); i >= 0 {
+		step = step[:i]
+	}
+	if i := strings.Index(step, "\n  \n"); i >= 0 {
+		step = step[:i]
+	}
+	for _, want := range []string{
+		"if: success()",
+		"continue-on-error: ${{ github.event_name != 'pull_request' }}",
+		`[ "$GITHUB_EVENT_NAME" = pull_request ]; then strict=--strict`,
+		"scripts/coverage-floor.sh $strict ",
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("coverage floor step lacks %q:\n%s", want, step)
+		}
+	}
+	if n := strings.Count(string(b), "--strict"); n != 2 {
+		t.Errorf("ci.yml mentions --strict %d times, want 2 (comment and the pull_request branch)", n)
+	}
+	// The report step stays non-failing and no longer runs the floor.
+	report, _, _ := strings.Cut(string(b), "      - uses: actions/upload-artifact@v7\n        if: success() || failure()\n        with:\n          name: coverage")
+	if strings.Contains(report, "coverage-floor.sh") {
+		t.Error("the coverage report step still runs coverage-floor.sh")
+	}
+}
