@@ -1,6 +1,6 @@
 module github.com/gfx-labs/acphost
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/godbus/dbus/v5 v5.2.4
