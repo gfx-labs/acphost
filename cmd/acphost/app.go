@@ -199,7 +199,14 @@ func graceFlag(hidden bool) cli.Flag {
 
 // version is the module version the binary was built from, or dev.
 func version() string {
-	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+	bi, ok := debug.ReadBuildInfo()
+	return versionOf(bi, ok)
+}
+
+// versionOf is split from version so a test can give it build info; a
+// test binary has none with a module version.
+func versionOf(bi *debug.BuildInfo, ok bool) string {
+	if ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
 		return bi.Main.Version
 	}
 	return "dev"
