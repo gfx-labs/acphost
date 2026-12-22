@@ -15,13 +15,15 @@ measured value, rounded down.
 | --- | --- | --- | --- | --- | --- | --- |
 | 50972198907 | 5dc1f71 (#466 to #469, before #473) | 96.8 | 93.2 | 90.3 | 91.3 | 92.9 |
 | 50977928912 | 4d3190a (master, #473 merged) | 96.8 | 93.2 | 91.5 | 91.3 | 94.0 |
+| 50978759394 | 180fd26 (this PR, merged with master 4d3190a) | 96.8 | 93.2 | 91.5 | 91.3 | 94.0 |
 
 The spec asked for 3 master runs that include #466 to #469 and #473.
 Master has one so far (4d3190a); the run before it (5dc1f71) has #466 to
 #469 but not #473, so it counts for cmd/acphost and pkg/acphost only. As
 in #456, the PR's own `ci` runs (merge of the PR and master) make up the
-rest. The three packages #473 changed have fewer master samples than the
-spec wanted; the margin below is the 2 points end of the range for them.
+rest; its first run (50978759394) measured the same as master. The three
+packages #473 changed have fewer master samples than the spec wanted, so
+the floors for them sit 1.5 to 2.0 points under the measured value.
 
 ## Decision per package
 
