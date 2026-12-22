@@ -236,3 +236,86 @@ func TestSandboxDenyValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestWithin(t *testing.T) {
+	// within is a string test on cleaned paths: callers Clean first, so
+	// the cases below that are not clean show what it does not do.
+	for _, tc := range []struct {
+		name    string
+		p, root string
+		want    bool
+	}{
+		{"equal", "/a/b", "/a/b", true},
+		{"child", "/a/b/c", "/a/b", true},
+		{"deep child", "/a/b/c/d/e", "/a/b", true},
+		{"parent is not inside child", "/a", "/a/b", false},
+		{"sibling with the same prefix", "/a/bc", "/a/b", false},
+		{"sibling with the same prefix, deeper", "/a/bc/d", "/a/b", false},
+		{"unrelated", "/x/y", "/a/b", false},
+		{"root holds everything", "/a/b", "/", true},
+		{"root holds itself", "/", "/", true},
+		{"root does not hold a relative path", "a/b", "/", false},
+		{"dotdot escape, not cleaned", "/a/b/../c", "/a/b", true},
+		{"dotdot escape, cleaned", filepath.Clean("/a/b/../c"), "/a/b", false},
+		{"trailing slash on p", "/a/b/", "/a/b", true},
+		{"trailing slash on root is not trimmed", "/a/b", "/a/b/", false},
+		{"trailing slash on both", "/a/b/", "/a/b/", true},
+		{"relative root", "/a/b", "a", false},
+		{"relative both", "a/b", "a", true},
+		{"relative sibling prefix", "ab", "a", false},
+		{"empty root acts as /", "/a", "", true}, // root+"/" is "/"
+		{"empty p", "", "/a", false},
+		{"both empty", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := within(tc.p, tc.root); got != tc.want {
+				t.Fatalf("within(%q, %q) = %v, want %v", tc.p, tc.root, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMountUnmarshalJSON(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		in      string
+		want    Mount
+		wantErr string
+	}{
+		{name: "path string", in: `"/nix"`, want: Mount{Src: "/nix"}},
+		{name: "string with spaces around", in: ` "/nix" `, want: Mount{Src: "/nix"}},
+		{name: "src and dst", in: `{"src":"/a","dst":"/b"}`, want: Mount{Src: "/a", Dst: "/b"}},
+		{name: "missing dst", in: `{"src":"/a"}`, want: Mount{Src: "/a"}},
+		{name: "skip_missing", in: `{"src":"/a","skip_missing":true}`, want: Mount{Src: "/a", SkipMissing: true}},
+		{name: "empty object", in: `{}`, want: Mount{}},
+		{name: "empty string", in: `""`, want: Mount{}},
+		{name: "null", in: `null`, want: Mount{}},
+		{name: "number", in: `5`, wantErr: "cannot unmarshal number into Go value of type sandbox.plain"},
+		{name: "array", in: `["/a"]`, wantErr: "cannot unmarshal array into Go value of type sandbox.plain"},
+		{name: "bool", in: `true`, wantErr: "cannot unmarshal bool into Go value of type sandbox.plain"},
+		{name: "src of the wrong type", in: `{"src":1}`, wantErr: "cannot unmarshal number into Go struct field plain.src of type string"},
+		{name: "unterminated string", in: `"/a`, wantErr: "unexpected end of JSON input"},
+		{name: "invalid object", in: `{"src":`, wantErr: "unexpected end of JSON input"},
+		{name: "not json", in: `nope`, wantErr: "invalid character 'o' in literal null"},
+		{name: "empty input", in: ``, wantErr: "unexpected end of JSON input"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Call the method: json.Unmarshal checks the syntax first
+			// and would never hand it the invalid inputs.
+			got := Mount{Src: "/old", Dst: "/old"}
+			err := got.UnmarshalJSON([]byte(tc.in))
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error %v, want it to contain %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}

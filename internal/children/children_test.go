@@ -174,3 +174,65 @@ func TestStartReaper(t *testing.T) {
 	stop()
 	stopped = true
 }
+
+// procState on the stat line of a process whose name has spaces and
+// parentheses: the parser must split after the last ')'.
+func TestProcStateOddName(t *testing.T) {
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("sleep not on PATH")
+	}
+	// The kernel takes the name from the file name exec was given, cut
+	// to 15 bytes.
+	link := t.TempDir() + "/a b) (c) S 1 2"
+	require.NoError(t, os.Symlink(sleep, link))
+	cmd := exec.Command(link, "30")
+	cmd.Args[0] = "sleep"
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(cmd.Process.Pid) + "/stat")
+	require.NoError(t, err)
+	require.Contains(t, string(b), "(a b) (c) S 1 2)", "the name holds spaces and ')'")
+
+	state, ppid, started := procState(cmd.Process.Pid)
+	assert.Contains(t, "RS", string(state))
+	assert.Equal(t, os.Getpid(), ppid)
+	assert.NotZero(t, started)
+}
+
+// A child that exited and was not waited for is a zombie: procState
+// reads 'Z' and childPids lists it. Once waited for, the pid is gone.
+func TestProcStateZombieAndGone(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh not on PATH")
+	}
+	cmd := exec.Command(sh, "-c", "exit 0")
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = cmd.Wait() })
+	pid := cmd.Process.Pid
+
+	require.Eventually(t, func() bool {
+		st, _, _ := procState(pid)
+		return st == 'Z'
+	}, 5*time.Second, 5*time.Millisecond)
+	state, ppid, started := procState(pid)
+	assert.Equal(t, byte('Z'), state)
+	assert.Equal(t, os.Getpid(), ppid)
+	assert.NotZero(t, started)
+
+	if pids, ok := childPids(); ok {
+		assert.Contains(t, pids, pid, "a zombie is still a child")
+	}
+	assert.Contains(t, zombieChildren(), pid)
+
+	require.NoError(t, cmd.Wait())
+	state, ppid, started = procState(pid)
+	assert.Zero(t, state)
+	assert.Equal(t, -1, ppid)
+	assert.Zero(t, started)
+	if pids, ok := childPids(); ok {
+		assert.NotContains(t, pids, pid, "a reaped child is not listed")
+	}
+}
