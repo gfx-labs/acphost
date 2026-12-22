@@ -2,6 +2,7 @@ package children
 
 import (
 	"bytes"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -175,21 +176,34 @@ func TestStartReaper(t *testing.T) {
 	stopped = true
 }
 
+// TestHelperBlockOnStdin is the child of TestProcStateOddName, not a
+// test: it skips unless the env var is set.
+func TestHelperBlockOnStdin(t *testing.T) {
+	if os.Getenv("ACPHOST_CHILDREN_HELPER") != "block" {
+		t.Skip("helper for TestProcStateOddName")
+	}
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	os.Exit(0)
+}
+
 // procState on the stat line of a process whose name has spaces and
 // parentheses: the parser must split after the last ')'.
 func TestProcStateOddName(t *testing.T) {
-	sleep, err := exec.LookPath("sleep")
-	if err != nil {
-		t.Skip("sleep not on PATH")
-	}
+	// The child is this test binary, not an external tool: it blocks on
+	// stdin until the test ends, so it cannot exit early and show up as
+	// a zombie (#475).
+	exe, err := os.Executable()
+	require.NoError(t, err)
 	// The kernel takes the name from the file name exec was given, cut
 	// to 15 bytes.
 	link := t.TempDir() + "/a b) (c) S 1 2"
-	require.NoError(t, os.Symlink(sleep, link))
-	cmd := exec.Command(link, "30")
-	cmd.Args[0] = "sleep"
+	require.NoError(t, os.Symlink(exe, link))
+	cmd := exec.Command(link, "-test.run=^TestHelperBlockOnStdin$")
+	cmd.Env = append(os.Environ(), "ACPHOST_CHILDREN_HELPER=block")
+	stdin, err := cmd.StdinPipe()
+	require.NoError(t, err)
 	require.NoError(t, cmd.Start())
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
 
 	b, err := os.ReadFile("/proc/" + strconv.Itoa(cmd.Process.Pid) + "/stat")
 	require.NoError(t, err)
