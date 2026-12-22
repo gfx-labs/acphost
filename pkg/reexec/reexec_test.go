@@ -3,6 +3,8 @@ package reexec
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -177,6 +179,117 @@ func TestConfigPipe(t *testing.T) {
 
 	_, _, err = ConfigPipe(make(chan int))
 	assert.Error(t, err, "a value that is not JSON is refused")
+}
+
+func openFds(t *testing.T) int {
+	t.Helper()
+	ents, err := os.ReadDir("/proc/self/fd")
+	require.NoError(t, err)
+	return len(ents)
+}
+
+func TestConfigPipeTable(t *testing.T) {
+	type payload struct {
+		Name string `json:"name"`
+		N    int    `json:"n"`
+	}
+	for _, tc := range []struct {
+		name    string
+		in      any
+		wantErr string
+		want    string
+	}{
+		{name: "struct", in: payload{Name: "a", N: 2}, want: `{"name":"a","n":2}`},
+		{name: "map", in: map[string]int{"x": 1}, want: `{"x":1}`},
+		{name: "nil", in: nil, want: `null`},
+		{name: "chan", in: make(chan int), wantErr: "unsupported type: chan int"},
+		{name: "func", in: func() {}, wantErr: "unsupported type: func()"},
+		{name: "nested func", in: struct{ F func() }{}, wantErr: "unsupported type: func()"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := openFds(t)
+			r, w, err := ConfigPipe(tc.in)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				assert.Nil(t, r)
+				assert.Nil(t, w)
+				assert.Equal(t, before, openFds(t), "a refused value leaks no fds")
+				return
+			}
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = r.Close() })
+			require.NoError(t, w.Close())
+			b, err := io.ReadAll(r)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, string(b))
+		})
+	}
+}
+
+// With no fd left, os.Pipe fails and ConfigPipe returns its error.
+func TestConfigPipeNoFds(t *testing.T) {
+	var old syscall.Rlimit
+	require.NoError(t, syscall.Getrlimit(syscall.RLIMIT_NOFILE, &old))
+	low := old
+	low.Cur = uint64(openFds(t) + 4)
+	if low.Cur > old.Cur {
+		t.Skip("fd limit is already below the open fd count")
+	}
+	require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_NOFILE, &low))
+	var held []*os.File
+	t.Cleanup(func() {
+		for _, f := range held {
+			_ = f.Close()
+		}
+		require.NoError(t, syscall.Setrlimit(syscall.RLIMIT_NOFILE, &old))
+	})
+	for {
+		f, err := os.Open(os.DevNull)
+		if err != nil {
+			break
+		}
+		held = append(held, f)
+	}
+	r, w, err := ConfigPipe(PdeathConfig{Parent: 1})
+	require.Error(t, err)
+	assert.Nil(t, r)
+	assert.Nil(t, w)
+}
+
+func TestExitStatus(t *testing.T) {
+	sh := needTool(t, "sh")
+	exit := func(script string) error { return exec.Command(sh, "-c", script).Run() }
+
+	code, sig := exitStatus(nil)
+	assert.Equal(t, 0, code)
+	assert.Zero(t, sig)
+
+	code, sig = exitStatus(exit("exit 3"))
+	assert.Equal(t, 3, code)
+	assert.Zero(t, sig)
+
+	code, sig = exitStatus(exit("exit 0"))
+	assert.Equal(t, 0, code, "an exit status of zero is not an error to report")
+	assert.Zero(t, sig)
+
+	_, sig = exitStatus(exit("kill -TERM $$"))
+	assert.Equal(t, syscall.SIGTERM, sig)
+
+	_, sig = exitStatus(exit("kill -KILL $$"))
+	assert.Equal(t, syscall.SIGKILL, sig)
+
+	// A wrapped exit error still counts as the child's status.
+	code, sig = exitStatus(fmt.Errorf("wait: %w", exit("exit 9")))
+	assert.Equal(t, 9, code)
+	assert.Zero(t, sig)
+
+	// Not an exit status: the command did not start, or Wait failed.
+	code, sig = exitStatus(errors.New("boom"))
+	assert.Equal(t, 127, code)
+	assert.Zero(t, sig)
+	code, sig = exitStatus(exec.Command("/nonexistent/acphost-cmd").Run())
+	assert.Equal(t, 127, code)
+	assert.Zero(t, sig)
 }
 
 func TestReadConfig(t *testing.T) {

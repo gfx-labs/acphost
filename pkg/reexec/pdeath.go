@@ -82,20 +82,30 @@ func pdeathChild() {
 // exitLike exits the way the child did: same code, or killed by the
 // same signal.
 func exitLike(err error) {
+	code, sig := exitStatus(err)
+	if sig != 0 {
+		signal.Reset(sig)
+		_ = syscall.Kill(os.Getpid(), sig)
+		os.Exit(128 + int(sig))
+	}
+	os.Exit(code)
+}
+
+// exitStatus is exitLike's decision without the side effects: the exit
+// code, or the signal that ended the child (then code is not used). A
+// nil error is 0, and an error that is not an exit status is 127.
+func exitStatus(err error) (code int, sig syscall.Signal) {
 	var ee *exec.ExitError
 	if err == nil {
-		os.Exit(0)
+		return 0, 0
 	}
 	if !errors.As(err, &ee) {
-		os.Exit(127)
+		return 127, 0
 	}
-	ws, ok := ee.Sys().(syscall.WaitStatus)
-	if ok && ws.Signaled() {
-		signal.Reset(ws.Signal())
-		_ = syscall.Kill(os.Getpid(), ws.Signal())
-		os.Exit(128 + int(ws.Signal()))
+	if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+		return 0, ws.Signal()
 	}
-	os.Exit(ee.ExitCode())
+	return ee.ExitCode(), 0
 }
 
 // PdeathSignal is the Pdeathsig to start the pdeath helper with, not
