@@ -175,3 +175,16 @@ func TestDetachedHostInScopeOptions(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, LogFile))
 	assert.False(t, Alive(dir))
 }
+
+// The agent has oom_score_adj 1000 from its first instruction, not only
+// once the host has written it after the start (#478).
+func TestSystemdOOMScoreBeforeStart(t *testing.T) {
+	slice := needSystemd(t)
+	dir := t.TempDir()
+	s := systemdSpec(t, dir, slice, "cat /proc/self/oom_score_adj >\"$0.adj\"\n", cgroup.Cgroup{MemoryMax: "268435456"})
+	require.NoError(t, WriteSpec(dir, s))
+	require.NoError(t, Main(dir))
+	adj, err := os.ReadFile(filepath.Join(dir, "agent.adj"))
+	require.NoError(t, err)
+	assert.Equal(t, "1000\n", string(adj))
+}

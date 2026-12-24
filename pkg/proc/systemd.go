@@ -7,8 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strconv"
-	"strings"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/gfx-labs/acphost/internal/children"
 	"github.com/gfx-labs/acphost/pkg/cgroup"
 	"github.com/gfx-labs/acphost/pkg/reexec"
+	"golang.org/x/sys/unix"
 )
 
 // scopeTimeout bounds the systemd start job.
@@ -146,16 +146,30 @@ func (s *systemdScope) remove() {
 // most of a 32 MiB limit (#334).
 const agentOOMScoreAdj = 1000
 
-// raiseOOMScore raises pid's oom_score_adj to agentOOMScoreAdj. A
-// process may raise its score without privilege, never lower it, and what
-// the command forks later inherits it. Best effort: if the write fails
-// the command runs as before.
-func raiseOOMScore(pid int) {
-	path := fmt.Sprintf("/proc/%d/oom_score_adj", pid)
-	if b, err := os.ReadFile(path); err == nil {
-		if n, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && n >= agentOOMScoreAdj {
-			return
-		}
+// oomWrap makes cmd start through the oom helper, which sets
+// oom_score_adj to agentOOMScoreAdj and then execs the command, so a
+// command that exhausts memory in its first microseconds already has the
+// score (#478). It wraps the outermost process: the score is inherited
+// by everything below it (userns helper, pdeath, bwrap, the command).
+//
+// When cmd would not start anyway (a failed lookup, a path that is not
+// executable) it is left alone, so Start reports the same error as
+// without the helper instead of an exit 127 from it.
+func oomWrap(cmd *exec.Cmd) error {
+	if cmd.Err != nil || len(cmd.Args) == 0 {
+		return nil
 	}
-	_ = os.WriteFile(path, []byte(strconv.Itoa(agentOOMScoreAdj)), 0)
+	path := cmd.Path
+	if !filepath.IsAbs(path) && cmd.Dir != "" {
+		path = filepath.Join(cmd.Dir, path)
+	}
+	if unix.Access(path, unix.X_OK) != nil {
+		return nil
+	}
+	p, args, err := reexec.OOMWrap(agentOOMScoreAdj, cmd.Path, cmd.Args)
+	if err != nil {
+		return err
+	}
+	cmd.Path, cmd.Args = p, args
+	return nil
 }

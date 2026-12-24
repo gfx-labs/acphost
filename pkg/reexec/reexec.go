@@ -24,6 +24,7 @@ const (
 	Pdeath   = "acphost-pdeath"
 	DNSCheck = "acphost-dnscheck"
 	Pin      = "acphost-pin"
+	Oom      = "acphost-oom"
 	// UsernsInit is the path, not just the name: bwrap execs it there
 	// inside the sandbox, so argv[0] is the path (see UsernsInitEnv).
 	// /dev is bwrap's own tmpfs, so the bind never lands on the host.
@@ -71,6 +72,8 @@ func MaybeChild() {
 		pdeathChild()
 	case Pin:
 		pinChild()
+	case Oom:
+		oomChild()
 	case UsernsInit:
 		usernsInit()
 	}
