@@ -588,3 +588,34 @@ func TestDNSCheck(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// oomChild
+
+func TestOOMSetsScoreBeforeExec(t *testing.T) {
+	sh := needTool(t, "sh")
+	res := run(t, Oom, nil, nil, "1000", sh, sh, "-c", "cat /proc/self/oom_score_adj")
+	assert.Equal(t, 0, res.code, res.out)
+	assert.Equal(t, "1000\n", res.out)
+}
+
+// The command gets its own args, and the exit code passes
+// through exec.
+func TestOOMExecsCommand(t *testing.T) {
+	sh := needTool(t, "sh")
+	res := run(t, Oom, nil, nil, "1000", sh, sh, "-c", `echo "$0 $1"; exit 4`, "a", "b")
+	assert.Equal(t, 4, res.code, res.out)
+	assert.Equal(t, "a b\n", res.out)
+}
+
+func TestOOMBadInput(t *testing.T) {
+	sh := needTool(t, "sh")
+	for name, args := range map[string][]string{
+		"no command":     {"1000"},
+		"not a number":   {"x", sh, sh},
+		"over the range": {"1001", sh, sh},
+		"missing path":   {"1000", "/nonexistent/acphost-cmd", "cmd"},
+	} {
+		res := run(t, Oom, nil, nil, args...)
+		assert.Equal(t, 127, res.code, "%s: %s", name, res.out)
+	}
+}

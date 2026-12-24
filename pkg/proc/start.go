@@ -260,6 +260,11 @@ func (p *Process) start(s Spec, o options) error {
 		cmd.SysProcAttr.UseCgroupFD = true
 		cmd.SysProcAttr.CgroupFD = int(f.Fd())
 	}
+	if p.scope != nil {
+		if err := oomWrap(cmd); err != nil {
+			return err
+		}
+	}
 	start := func() error { return children.Start(cmd) }
 	if s.User != nil {
 		var err error
@@ -269,9 +274,6 @@ func (p *Process) start(s Spec, o options) error {
 	}
 	if err := start(); err != nil {
 		return err
-	}
-	if p.scope != nil {
-		raiseOOMScore(cmd.Process.Pid)
 	}
 	// pasta runs its command only after configuring the namespace, so a
 	// started process here means pasta started; a pasta failure later
