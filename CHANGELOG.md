@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.14](https://github.com/gfx-labs/acphost/compare/v0.29.13...v0.29.14) (2026-12-24)
+
+
+### Bug fixes
+
+* **proc:** set oom_score_adj before the command runs ([#478](https://github.com/gfx-labs/acphost/issues/478)) ([#483](https://github.com/gfx-labs/acphost/issues/483)) ([3be9efa](https://github.com/gfx-labs/acphost/commit/3be9efa1a00bafe662baab18cea56ed80158f912))
+
 ## [0.29.13](https://github.com/gfx-labs/acphost/compare/v0.29.12...v0.29.13) (2026-12-07)
 
 
