@@ -6,7 +6,7 @@ require (
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/klauspost/compress v1.21.0
 	github.com/stretchr/testify v1.12.1
-	github.com/urfave/cli/v3 v3.16.0
+	github.com/urfave/cli/v3 v3.16.3
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/sys v0.51.0
 )
